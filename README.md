@@ -104,9 +104,3 @@ docs/              скриншоты и инструкция по публик�
 publish.sh         сборка релиза на GitHub Releases
 ```
 
-## 📄 Лицензия
-
-MIT — см. [LICENSE](LICENSE). Проект вырос из открытого ViralCut2, копирайт оригинального
-автора сохранён в файле лицензии.
-
-<div align="center"><sub>Сделано на Tauri 2 · React 19 · Rust · FFmpeg · Whisper</sub></div>
