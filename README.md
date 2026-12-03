@@ -32,17 +32,17 @@ CatCut превращает подкасты, стримы, интервью и 
 
 <table>
 <tr>
-<td><img src="docs/projects.jpg" alt="Проекты" /></td>
-<td><img src="docs/moments.jpg" alt="Моменты" /></td>
+<td><img src="docs/screens/projects.jpg" alt="Проекты" /></td>
+<td><img src="docs/screens/moments.jpg" alt="Моменты" /></td>
 </tr>
 <tr>
-<td><img src="docs/editor.jpg" alt="Редактор" /></td>
-<td><img src="docs/export.jpg" alt="Экспорт" /></td>
+<td><img src="docs/screens/editor.jpg" alt="Редактор" /></td>
+<td><img src="docs/screens/export.jpg" alt="Экспорт" /></td>
 </tr>
 </table>
 
 <p align="center">
-  <img src="docs/tracking.jpg" alt="Композиция: формат, зум кадра и авто-слежение за лицом" />
+  <img src="docs/screens/tracking.jpg" alt="Композиция: формат, зум кадра и авто-слежение за лицом" />
   <br />
   <sub>Композиция: формат кадра, зум/сдвиг и авто-слежение за лицом с живой траекторией</sub>
 </p>
