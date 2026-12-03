@@ -265,6 +265,12 @@ export function V2App() {
       const raw = await invoke<string>('boot_info').catch(() => null);
       if (!raw) return;
       const params = new URLSearchParams(raw);
+      /* QA-диагностика: открыть сохранённый проект по id (для скриншотов и тестов). */
+      const openId = params.get('project');
+      if (openId) {
+        await s.openProject(openId).catch(() => false);
+        return;
+      }
       const dl = params.get('download');
       if (dl) {
         const started = await invoke('start_download', {
