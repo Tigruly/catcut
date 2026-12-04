@@ -136,7 +136,7 @@ fn run_selftest(options: &Options) -> Result<(), String> {
 
     let analysis = analyze::analyze(&toolchain, source, limits, options.top, &mut progress)?;
     println!();
-    println!("CatCut · v1.0.2 · самопроверка");
+    println!("CatCut · v{} · самопроверка", env!("CARGO_PKG_VERSION"));
     println!("Источник: {}", analysis.media.path);
     println!(
         "Длительность: {:.2} с · {}×{} · {:.2} fps · звук: {}",

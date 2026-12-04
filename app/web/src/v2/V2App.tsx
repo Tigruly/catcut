@@ -2661,7 +2661,7 @@ export function V2App() {
                     title="Скопировать описание для письма или чата"
                     onClick={() =>
                       void navigator.clipboard.writeText(
-                        `CatCut 1.0.2 · report\n\n${reportText.trim()}\n\nЛоги: ${reportPath}/logs.txt`
+                        `CatCut 1.0.3 · report\n\n${reportText.trim()}\n\nЛоги: ${reportPath}/logs.txt`
                       )
                     }
                   >
@@ -2675,7 +2675,7 @@ export function V2App() {
                       const title = encodeURIComponent('Отчёт об ошибке CatCut');
                       const body = encodeURIComponent(
                         `**Что не работает**\n\n${reportText.trim() || '(описание не указано)'}\n\n` +
-                          `**Система**\n\n- CatCut 1.0.2\n- логи: приложу файл из папки отчёта\n`
+                          `**Система**\n\n- CatCut 1.0.3\n- логи: приложу файл из папки отчёта\n`
                       );
                       const url = `https://github.com/Tigruly/catcut/issues/new?title=${title}&body=${body}`;
                       if (isTauri()) void invoke('open_url', { url }).catch(() => undefined);
