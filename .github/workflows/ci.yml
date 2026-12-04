@@ -1,0 +1,88 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-macos:
+    name: Тесты · macOS
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Kэш Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: Фронтенд
+        working-directory: app/web
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx vitest run
+          npm run build
+      - name: Rust-тесты
+        working-directory: app/src-tauri
+        run: cargo test --release
+
+  build-windows:
+    name: Сборка · Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Kэш Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: Ресурсы (ffmpeg, yt-dlp, whisper, модель)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force app/src-tauri/resources/whisper, app/src-tauri/resources/models | Out-Null
+          Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip ffmpeg
+          Get-ChildItem ffmpeg -Recurse -Filter ffmpeg.exe | Select-Object -First 1 | Copy-Item -Destination app/src-tauri/resources/ffmpeg.exe
+          Get-ChildItem ffmpeg -Recurse -Filter ffprobe.exe | Select-Object -First 1 | Copy-Item -Destination app/src-tauri/resources/ffprobe.exe
+          Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile app/src-tauri/resources/yt-dlp.exe
+          Invoke-WebRequest "https://github.com/ggml-org/whisper.cpp/releases/latest/download/whisper-bin-x64.zip" -OutFile whisper.zip
+          Expand-Archive whisper.zip whisper
+          Get-ChildItem whisper -Recurse -Include whisper-cli.exe,main.exe | Select-Object -First 1 | Copy-Item -Destination app/src-tauri/resources/whisper/whisper-cli.exe
+          Get-ChildItem whisper -Recurse -Filter *.dll | Copy-Item -Destination app/src-tauri/resources/whisper/
+          Invoke-WebRequest "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin" -OutFile app/src-tauri/resources/models/ggml-small-q5_1.bin
+          Get-ChildItem app/src-tauri/resources -Recurse | Select-Object FullName, Length | Format-Table
+      - name: Фронтенд
+        working-directory: app/web
+        run: |
+          npm ci
+          npm run build
+      - name: Rust-тесты
+        working-directory: app/src-tauri
+        run: cargo test --release
+      - name: Установщик Windows
+        run: npx --yes @tauri-apps/cli@2 build --config app/src-tauri/tauri.conf.json --bundles nsis
+      - name: Смоук-прогон (анализ + рендер короткого клипа)
+        shell: pwsh
+        run: |
+          $ff = "app/src-tauri/resources/ffmpeg.exe"
+          & $ff -hide_banner -loglevel error -f lavfi -i "testsrc2=size=640x360:rate=30:duration=12" -f lavfi -i "sine=frequency=440:duration=12" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac $env:TEMP\smoke.mp4
+          & "app/src-tauri/target/release/catcut.exe" --selftest "$env:TEMP\smoke.mp4" --top 2 --index 1 --outdir "$env:TEMP\smoke-out" | Tee-Object -Variable log
+          if ($LASTEXITCODE -ne 0) { throw "selftest упал с кодом $LASTEXITCODE" }
+          $log | Out-File -Encoding utf8 smoke.log
+          Get-ChildItem "$env:TEMP\smoke-out" -Recurse | Select-Object FullName, Length
+      - name: Артефакты
+        uses: actions/upload-artifact@v4
+        with:
+          name: catcut-windows-x64
+          path: |
+            app/src-tauri/target/release/bundle/nsis/*.exe
+            smoke.log
+          if-no-files-found: error
