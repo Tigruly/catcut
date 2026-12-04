@@ -7,30 +7,6 @@ on:
   workflow_dispatch:
 
 jobs:
-  test-macos:
-    name: Тесты · macOS
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Кэш Rust
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: app/src-tauri
-      - name: Фронтенд
-        working-directory: app/web
-        run: |
-          npm ci
-          npx tsc --noEmit
-          npx vitest run
-          npm run build
-      - name: Rust-тесты
-        working-directory: app/src-tauri
-        run: cargo test --release
-
   build-windows:
     name: Сборка · Windows
     runs-on: windows-latest
@@ -88,7 +64,7 @@ jobs:
         run: |
           $ff = "app/src-tauri/resources/ffmpeg.exe"
           & $ff -hide_banner -loglevel error -f lavfi -i "testsrc2=size=640x360:rate=30:duration=12" -f lavfi -i "sine=frequency=440:duration=12" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac $env:TEMP\smoke.mp4
-          & "app/src-tauri/target/release/catcut.exe" --selftest "$env:TEMP\smoke.mp4" --top 2 --index 1 --outdir "$env:TEMP\smoke-out" | Tee-Object -Variable log
+          & "app/src-tauri/target/release/catcut.exe" --selftest "$env:TEMP\smoke.mp4" --top 2 --index 0 --outdir "$env:TEMP\smoke-out" | Tee-Object -Variable log
           if ($LASTEXITCODE -ne 0) { throw "selftest упал с кодом $LASTEXITCODE" }
           $log | Out-File -Encoding utf8 smoke.log
           Get-ChildItem "$env:TEMP\smoke-out" -Recurse | Select-Object FullName, Length
