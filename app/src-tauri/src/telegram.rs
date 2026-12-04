@@ -353,6 +353,28 @@ mod tests {
         assert_eq!(find_chat_id(&updates, "nobody"), None);
     }
 
+    /// Живой тест отправки: запускается вручную с реальным токеном.
+    /// CATCUT_TG_TOKEN=… CATCUT_TG_CHAT=… cargo test --release live_send -- --ignored
+    #[test]
+    #[ignore]
+    fn live_send_reaches_chat() {
+        let token = std::env::var("CATCUT_TG_TOKEN").expect("нужен CATCUT_TG_TOKEN");
+        let chat: i64 = std::env::var("CATCUT_TG_CHAT")
+            .expect("нужен CATCUT_TG_CHAT")
+            .parse()
+            .expect("chat_id — число");
+        let id = send_message(&token, chat, "CatCut · проверка связи ✅").expect("sendMessage");
+        assert!(id > 0, "Telegram не вернул message_id");
+        send_document(
+            &token,
+            chat,
+            "catcut-selftest.txt",
+            b"CatCut self-test: logs attached\n",
+            "Проверка отправки файлов",
+        )
+        .expect("sendDocument");
+    }
+
     #[test]
     fn multipart_document_has_fields_and_file() {
         // Проверяем формат тела, которое уходит в sendDocument.
