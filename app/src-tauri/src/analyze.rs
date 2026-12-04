@@ -545,7 +545,25 @@ const HASHTAG_STOPWORDS: &[&str] = &[
     "these", "those", "thing", "things", "really", "maybe", "because", "people",
 ];
 
-/// Хэштеги: базовые шорт-платформы + до 4 ключевых слов из реплик.
+/// Темы, которые узнаём по словам в речи: дают осмысленные теги вместо
+/// случайных словоформ вроде «#билетами».
+const TOPIC_TAGS: &[(&[&str], &str)] = &[
+    (&["стрим", "твич", "twitch", "трансляц"], "#стримы"),
+    (&["подкаст", "podcast", "выпуск"], "#подкаст"),
+    (&["интервью", "гость", "гостем"], "#интервью"),
+    (&["шоу", "выступлен", "стендап", "standup"], "#шоу"),
+    (&["смешн", "юмор", "смеял", "ржал", "шутк"], "#юмор"),
+    (&["деньг", "бюджет", "заработ", "доход", "рубл", "доллар"], "#деньги"),
+    (&["бизнес", "стартап", "компан", "рынок"], "#бизнес"),
+    (&["игр", "гейм", "game", "стрим по"], "#игры"),
+    (&["музык", "альбом", "трек", "песн", "рэп"], "#музыка"),
+    (&["спорт", "тренировк", "фитнес", "матч"], "#спорт"),
+    (&["еда", "пельмен", "готов", "ресторан", "кухн"], "#еда"),
+    (&["путешеств", "поездк", "страна", "город"], "#путешествия"),
+];
+
+/// Хэштеги по теме: до 4 ключевых слов из реплик, без платформенных тегов —
+/// их добавляет интерфейс под выбранную площадку (TikTok/Reels/Shorts).
 fn hashtags_from_text(text: &str) -> Vec<String> {
     let mut freq: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for raw in text.split(|c: char| !c.is_alphanumeric()) {
@@ -563,14 +581,27 @@ fn hashtags_from_text(text: &str) -> Vec<String> {
     let mut pairs: Vec<(String, usize)> = freq.into_iter().collect();
     pairs.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
 
-    let mut tags: Vec<String> = vec!["#shorts".into(), "#reels".into(), "#tiktok".into()];
-    for (word, count) in pairs {
-        if tags.len() >= 6 || count < 2 {
+    let lower = text.to_lowercase().replace('ё', "е");
+    let mut tags: Vec<String> = Vec::new();
+    for (needles, tag) in TOPIC_TAGS {
+        if needles.iter().any(|needle| lower.contains(needle)) && !tags.contains(&tag.to_string()) {
+            tags.push(tag.to_string());
+        }
+        if tags.len() >= 3 {
             break;
         }
-        let tag = format!("#{word}");
-        if !tags.contains(&tag) {
-            tags.push(tag);
+    }
+    // Если тема не распознана — добираем частыми словами. Когда тема уже есть,
+    // слова-паразиты не нужны: 3–5 осмысленных тегов лучше длинного хвоста.
+    if tags.is_empty() {
+        for (word, count) in pairs {
+            if tags.len() >= 3 || count < 2 {
+                break;
+            }
+            let tag = format!("#{word}");
+            if !tags.contains(&tag) {
+                tags.push(tag);
+            }
         }
     }
     tags
@@ -642,6 +673,8 @@ fn description_from_text(hook: &str, full_text: &str) -> String {
     if hook.is_empty() {
         return quote;
     }
+    // Хук — отдельной первой строкой: именно она видна до «ещё».
+
     let hook_head: String = hook.to_lowercase().chars().take(24).collect();
     if !hook_head.is_empty() && quote.to_lowercase().starts_with(&hook_head) {
         return quote;
@@ -1543,12 +1576,21 @@ mod tests {
         let tags = hashtags_from_text(
             "деньги деньги бюджет бюджет камера камера камера это просто очень важно",
         );
-        assert!(tags.contains(&"#shorts".to_string()));
+        // Платформенные теги добавляет интерфейс, в данных — только тема.
+        assert!(!tags.iter().any(|t| t == "#shorts" || t == "#reels" || t == "#tiktok"));
         assert!(tags.contains(&"#деньги".to_string()), "tags={tags:?}");
-        assert!(tags.contains(&"#бюджет".to_string()), "tags={tags:?}");
-        assert!(tags.contains(&"#камера".to_string()), "tags={tags:?}");
-        assert!(!tags.iter().any(|t| t == "#просто" || t == "#очень"), "tags={tags:?}");
-        assert!(tags.len() <= 7, "слишком много тегов: {tags:?}");
+        assert!(tags.len() <= 4, "слишком много тегов: {tags:?}");
+    }
+
+    #[test]
+    fn hashtags_use_meaningful_topics_over_word_forms() {
+        let tags = hashtags_from_text(
+            "Сегодня в стриме говорим про подкаст и смешные истории, гости смеялись.",
+        );
+        assert!(tags.contains(&"#стримы".to_string()), "tags={tags:?}");
+        assert!(tags.contains(&"#подкаст".to_string()), "tags={tags:?}");
+        assert!(tags.contains(&"#юмор".to_string()), "tags={tags:?}");
+        assert!(tags.len() <= 4, "tags={tags:?}");
     }
 
     #[test]

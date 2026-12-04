@@ -523,7 +523,12 @@ export function ExportInspector() {
   };
 
   const textFor = (m: (typeof list)[number], idx: number): string => {
-    const stored = [m.description ?? '', (m.hashtags ?? []).join(' ')]
+    const stored = [
+      m.description ?? '',
+      (m.hashtags ?? [])
+        .filter(tag => !PLATFORM_TAGS.has(tag.toLowerCase()))
+        .join(' '),
+    ]
       .map(part => part.trim())
       .filter(Boolean);
     if (stored.length) return stored.join('\n\n');
@@ -552,79 +557,7 @@ export function ExportInspector() {
     <div className="panels">
       <div className="panel" style={{ display: 'flex', overflowY: 'auto' }}>
         {postM ? (
-          <div className="sec">
-            <div className="sec-h">
-              <div className="sec-t">Пост для публикации</div>
-              <span className="sec-note">
-                {Math.round((postM.description ?? '').length)} симв. · {(postM.hashtags ?? []).length} тегов
-              </span>
-            </div>
-            <div className="sec-sub" style={{ marginBottom: 7 }}>
-              Описание и хэштеги выбранного клипа. Скопируйте и вставьте в площадку вместе с
-              готовым MP4 — пост прилагается к ролику.
-            </div>
-            <textarea
-              value={postM.description ?? ''}
-              placeholder="Описание клипа"
-              onChange={e => s.updateMomentPost(postM.id, e.target.value, postM.hashtags ?? [])}
-              rows={4}
-              style={{
-                width: '100%',
-                padding: '7px 9px',
-                borderRadius: 7,
-                border: '1px solid #2A303B',
-                background: '#101319',
-                color: 'var(--v2-text)',
-                fontSize: 11.5,
-                resize: 'vertical',
-                fontFamily: 'inherit',
-              }}
-            />
-            <input
-              type="text"
-              value={(postM.hashtags ?? []).join(' ')}
-              placeholder="#shorts #reels #tiktok"
-              onChange={e => {
-                const tags = e.target.value
-                  .split(/[\s,]+/)
-                  .map(tag => tag.trim())
-                  .filter(Boolean)
-                  .map(tag => (tag.startsWith('#') ? tag : `#${tag}`));
-                s.updateMomentPost(postM.id, postM.description ?? '', tags);
-              }}
-              style={{
-                width: '100%',
-                marginTop: 6,
-                padding: '7px 9px',
-                borderRadius: 7,
-                border: '1px solid #2A303B',
-                background: '#101319',
-                color: 'var(--v2-text)',
-                fontSize: 11.5,
-              }}
-            />
-            <div className="row" style={{ display: 'flex', gap: 6, marginTop: 7 }}>
-              <button
-                className="btn-accent btn-wide"
-                onClick={() => void navigator.clipboard.writeText(textFor(postM, list.indexOf(postM)))}
-              >
-                <Copy size={13} />
-                Скопировать пост
-              </button>
-              <button
-                className="btn btn-wide"
-                disabled={!list.length}
-                title="Все посты пачки одной вставкой, разделённые линией"
-                onClick={() =>
-                  void navigator.clipboard.writeText(
-                    list.map((m, i) => textFor(m, i)).join('\n\n———\n\n')
-                  )
-                }
-              >
-                Все посты · {list.length}
-              </button>
-            </div>
-          </div>
+          <PostPanel moment={postM} list={list} textFor={textFor} />
         ) : null}
         {postM ? <PublishPanel moment={postM} file={fileFor(postM.id)} /> : null}
         <div className="sec" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
@@ -755,6 +688,188 @@ export function ExportInspector() {
       </div>
     </div>
   );
+}
+
+const POST_PLATFORMS = [
+  { id: 'tiktok', label: 'TikTok', tag: '#tiktok', limit: 2200 },
+  { id: 'reels', label: 'Reels', tag: '#reels', limit: 2200 },
+  { id: 'shorts', label: 'Shorts', tag: '#shorts', limit: 5000 },
+] as const;
+
+type PostPlatformId = (typeof POST_PLATFORMS)[number]['id'];
+
+/** Платформенные теги не храним в данных: их добавляет выбранная площадка. */
+const PLATFORM_TAGS = new Set(['#shorts', '#reels', '#tiktok', '#рек', '#fyp', '#foryou']);
+
+function topicTags(moment: Moment): string[] {
+  return (moment.hashtags ?? []).filter(tag => !PLATFORM_TAGS.has(tag.toLowerCase()));
+}
+
+function PostPanel({
+  moment,
+  list,
+  textFor,
+}: {
+  moment: Moment;
+  list: Moment[];
+  textFor: (m: Moment, idx: number) => string;
+}) {
+  const s = useSession();
+  const [platform, setPlatform] = useState<PostPlatformId>('tiktok');
+  const [tagDraft, setTagDraft] = useState('');
+  const [copied, setCopied] = useState(false);
+  const conf = POST_PLATFORMS.find(p => p.id === platform) ?? POST_PLATFORMS[0];
+  const tags = topicTags(moment);
+  const caption = (moment.description ?? '').trim();
+  const full = composePost(moment, conf.tag);
+  const over = caption.length > conf.limit;
+  const firstLine = caption.split('\n').find(line => line.trim()) ?? '';
+
+  const copy = () => {
+    void navigator.clipboard.writeText(full).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    });
+  };
+
+  const addTag = () => {
+    const raw = tagDraft
+      .split(/[\s,]+/)
+      .map(tag => tag.trim())
+      .filter(Boolean)
+      .map(tag => (tag.startsWith('#') ? tag : `#${tag}`))
+      .filter(tag => !PLATFORM_TAGS.has(tag.toLowerCase()));
+    if (!raw.length) return;
+    const next = [...tags];
+    for (const tag of raw) if (!next.includes(tag)) next.push(tag);
+    s.updateMomentPost(moment.id, moment.description ?? '', next.slice(0, 8));
+    setTagDraft('');
+  };
+
+  return (
+    <div className="sec">
+      <div className="sec-h">
+        <div className="sec-t">Пост к ролику</div>
+        <span className="sec-note">
+          {caption.length} / {conf.limit} симв. · {tags.length + 1} тег
+        </span>
+      </div>
+
+      <div className="post-platforms">
+        {POST_PLATFORMS.map(item => (
+          <button
+            key={item.id}
+            className={cn('chip', platform === item.id && 'on')}
+            onClick={() => setPlatform(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="sec-sub" style={{ margin: '2px 0 7px' }}>
+        Первая строка — хук, её видно до «ещё». Дальше 1–2 предложения пользы и 3–5 тегов:
+        тема + платформа. Без #fyp и простыней из 30 тегов.
+      </div>
+
+      <textarea
+        value={moment.description ?? ''}
+        placeholder={'Хук в первой строке\n\nКоротко, о чём клип и почему досмотреть'}
+        onChange={e => s.updateMomentPost(moment.id, e.target.value, moment.hashtags ?? [])}
+        rows={5}
+        className={cn('post-caption', over && 'over')}
+      />
+      {over ? (
+        <div className="note-warn" style={{ marginTop: 6 }}>
+          <TriangleAlert size={12} />
+          <span>
+            {caption.length - conf.limit} символов лишних для {conf.label} — площадка обрежет.
+          </span>
+        </div>
+      ) : null}
+
+      <div className="post-tags">
+        {[...tags, conf.tag].map(tag => {
+          const platformTag = tag === conf.tag;
+          return (
+            <span key={tag} className={cn('post-tag', platformTag && 'auto')} title={platformTag ? 'Добавится автоматически' : 'Убрать'}>
+              {tag}
+              {!platformTag ? (
+                <button
+                  className="post-tag-x"
+                  onClick={() =>
+                    s.updateMomentPost(
+                      moment.id,
+                      moment.description ?? '',
+                      tags.filter(item => item !== tag)
+                    )
+                  }
+                  title="Убрать тег"
+                >
+                  ×
+                </button>
+              ) : null}
+            </span>
+          );
+        })}
+      </div>
+
+      <div className="post-tag-row">
+        <input
+          type="text"
+          value={tagDraft}
+          placeholder="#тема"
+          onChange={e => setTagDraft(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              addTag();
+            }
+          }}
+        />
+        <button className="btn sm" onClick={addTag} disabled={!tagDraft.trim()}>
+          + Тег
+        </button>
+      </div>
+
+      <div className="post-preview">
+        <div className="post-preview-label">Предпросмотр · {conf.label}</div>
+        <div className="post-preview-hook">{firstLine || 'Первая строка появится здесь'}</div>
+        <div className="post-preview-rest">
+          {caption.split('\n').slice(1).join(' ').trim().slice(0, 90) || '…ещё'}
+        </div>
+        <div className="post-preview-tags">{[...tags, conf.tag].join(' ')}</div>
+      </div>
+
+      <div className="row" style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+        <button className="btn-accent btn-wide" onClick={copy}>
+          <Copy size={13} />
+          {copied ? 'Скопировано' : 'Скопировать пост'}
+        </button>
+        <button
+          className="btn btn-wide"
+          disabled={!list.length}
+          title="Все посты пачки для выбранной площадки"
+          onClick={() =>
+            void navigator.clipboard.writeText(
+              list
+                .map((m, i) => composePost(m, conf.tag, textFor(m, i)))
+                .join('\n\n———\n\n')
+            )
+          }
+        >
+          Все посты · {list.length}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function composePost(moment: Moment, platformTag: string, fallback?: string): string {
+  const caption = (moment.description ?? '').trim() || (fallback ?? '').trim();
+  const tags = topicTags(moment);
+  const all = [...tags, platformTag].filter((tag, i, arr) => arr.indexOf(tag) === i);
+  return [caption, all.join(' ')].filter(Boolean).join('\n\n');
 }
 
 type PublishStatus = { configured: boolean; connected: boolean };

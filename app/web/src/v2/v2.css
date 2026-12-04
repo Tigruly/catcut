@@ -4755,3 +4755,124 @@
   white-space: nowrap;
   max-width: 300px;
 }
+
+/* ---------- пост к ролику: площадки, теги, предпросмотр ---------- */
+.v2 .post-platforms {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.v2 .post-caption {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #2a303b;
+  background: #101319;
+  color: var(--v2-text);
+  font-size: 11.5px;
+  line-height: 1.5;
+  font-family: inherit;
+  resize: vertical;
+}
+.v2 .post-caption.over {
+  border-color: #7a3030;
+}
+.v2 .post-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.v2 .post-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: #17202b;
+  border: 1px solid #2a3644;
+  color: #9fe8ff;
+  font-size: 10.5px;
+}
+.v2 .post-tag.auto {
+  border-style: dashed;
+  color: var(--v2-text3);
+}
+.v2 .post-tag-x {
+  border: 0;
+  background: transparent;
+  color: var(--v2-text3);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0;
+}
+.v2 .post-tag-x:hover {
+  color: #ff8f8f;
+}
+.v2 .post-tag-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+}
+.v2 .post-tag-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid #2a303b;
+  background: #101319;
+  color: var(--v2-text);
+  font-size: 11px;
+}
+.v2 .post-preview {
+  margin-top: 9px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid #232b36;
+  background: #0d1117;
+}
+.v2 .post-preview-label {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--v2-text3);
+  margin-bottom: 5px;
+}
+.v2 .post-preview-hook {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--v2-text);
+  line-height: 1.4;
+}
+.v2 .post-preview-rest {
+  font-size: 11px;
+  color: var(--v2-text2);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v2 .post-preview-tags {
+  font-size: 10.5px;
+  color: #67e8f9;
+  margin-top: 5px;
+  word-break: break-word;
+}
+
+/* табы площадок в посте — явные пилюли, а не текст */
+.v2 .post-platforms button {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid #2a303b;
+  background: #141a22;
+  color: var(--v2-text2);
+  font-size: 11px;
+  cursor: pointer;
+}
+.v2 .post-platforms button.on {
+  border-color: #1fb6d4;
+  background: #0e2b33;
+  color: #9fe8ff;
+  font-weight: 600;
+}
