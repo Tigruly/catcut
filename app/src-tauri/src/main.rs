@@ -10,6 +10,7 @@ mod duration;
 mod export;
 mod facecrop;
 mod ffmpeg;
+mod logging;
 mod media;
 mod media_server;
 mod platform;
@@ -84,6 +85,13 @@ fn run_app() -> Result<(), String> {
         // Диагностический вход: CATCUT_START="demo=1&view=editor" открывает
         // нужный экран — так снимаются скриншоты шести шагов без кликов.
         .setup(|app| {
+            let _ = logging::init(&app.handle().clone());
+            let log_handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(300));
+                logging::tick();
+                let _ = &log_handle;
+            });
             if let Ok(route) = std::env::var("CATCUT_START") {
                 let route = route.trim().trim_start_matches('?').to_string();
                 if !route.is_empty() {
@@ -189,6 +197,8 @@ fn run_app() -> Result<(), String> {
             commands::aux_status,
             commands::analyze_face_crop,
             commands::qa_dump,
+            commands::report_issue,
+            commands::open_logs,
             commands::projects_list,
             commands::project_save,
             commands::project_load,

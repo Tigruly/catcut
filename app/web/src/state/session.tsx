@@ -438,6 +438,38 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   /** Массовый выбор из списка моментов (кнопки «Выбрать все» / «Снять»). */
+  /** Собирает локальный отчёт об ошибке: описание + логи + сведения о системе. */
+  const reportIssue = useCallback(
+    async (description: string): Promise<string | null> => {
+      if (!isTauri()) {
+        setNotice('Отчёты доступны только в приложении.');
+        return null;
+      }
+      try {
+        const res = await invoke<{ folder: string; files: string[]; logLines: number }>(
+          'report_issue',
+          { description }
+        );
+        if (!res) return null;
+        setNotice(`Отчёт сохранён: ${res.folder} (${res.logLines} строк лога)`);
+        return res.folder;
+      } catch (e) {
+        setNotice(`Не удалось собрать отчёт: ${e instanceof Error ? e.message : String(e)}`);
+        return null;
+      }
+    },
+    [setNotice]
+  );
+
+  const openLogs = useCallback(async () => {
+    if (!isTauri()) return;
+    try {
+      await invoke<string>('open_logs');
+    } catch (e) {
+      setNotice(`Не удалось открыть логи: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, [setNotice]);
+
   const selectMany = useCallback((ids: number[], on: boolean) => {
     setSelected(prev => {
       const next = new Set(prev);
@@ -1063,6 +1095,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       patchSubs: subsSession.patchSubs,
       setSafe: appCfg.setSafe,
       setNotice,
+      reportIssue,
+      openLogs,
       clearNotice,
       activeClipId,
       savedAt,
@@ -1137,6 +1171,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       mediaLib.banner,
       appCfg.hookConfig,
       appCfg.patchHookConfig,
+      reportIssue,
+      openLogs,
       updateMomentPost,
       updateMomentHook,
       appCfg.crop,

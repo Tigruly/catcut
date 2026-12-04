@@ -4690,3 +4690,68 @@
   text-overflow: ellipsis;
   min-width: 0;
 }
+
+/* ---------- модалка «Сообщить об ошибке» ---------- */
+.v2 .report-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(3, 5, 8, 0.72);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  z-index: 100;
+}
+.v2 .report-modal {
+  width: min(560px, calc(100vw - 40px));
+  background: #11151c;
+  border: 1px solid #2a303b;
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+.v2 .report-title {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--v2-text);
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.v2 .report-note {
+  font-size: 11px;
+  color: var(--v2-text3);
+  line-height: 1.5;
+}
+.v2 .report-text {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #2a303b;
+  background: #0f1319;
+  color: var(--v2-text);
+  font-size: 12px;
+  font-family: inherit;
+  resize: vertical;
+}
+.v2 .report-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.v2 .report-ok {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 11px;
+  color: #7be3ae;
+  overflow: hidden;
+}
+.v2 .report-ok span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 300px;
+}

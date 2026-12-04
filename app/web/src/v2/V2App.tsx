@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Cat,
+  Check,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
@@ -20,6 +21,7 @@ import {
   Scissors,
   Settings as SettingsIcon,
   Shield,
+  TriangleAlert,
   Sparkles,
   Volume2,
 } from 'lucide-react';
@@ -122,6 +124,11 @@ export function V2App() {
       }
       if (typing) return;
       const meta = event.metaKey || event.ctrlKey;
+      if (meta && event.shiftKey && event.key.toLowerCase() === 'r') {
+        event.preventDefault();
+        setShowReport(true);
+        return;
+      }
       if (meta) {
         const views: Record<string, ViewId> = {
           '1': 'projects',
@@ -206,6 +213,10 @@ export function V2App() {
 
   const [liveJob, setLiveJob] = useState<JobSnapshot | null>(null);
   const [auxJob, setAuxJob] = useState<AuxSnapshot | null>(null);
+  const [showReport, setShowReport] = useState(false);
+  const [reportText, setReportText] = useState('');
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportPath, setReportPath] = useState<string | null>(null);
   useEffect(() => onJob(job => setLiveJob(job)), []);
   useEffect(() => onAux(aux => setAuxJob(aux)), []);
 
@@ -2605,6 +2616,94 @@ export function V2App() {
             />
           </aside>
         </div>
+        {showReport ? (
+          <div className="report-backdrop" onClick={() => (reportBusy ? undefined : setShowReport(false))}>
+            <div className="report-modal" onClick={e => e.stopPropagation()}>
+              <div className="report-title"><TriangleAlert size={14} /> Сообщить об ошибке</div>
+              <div className="report-note">
+                Опишите, что не работает. Отчёт сохранится локально вместе с логами приложения —
+                его можно переслать разработчику. Логи ротируются раз в 5 минут, старые удаляются
+                через 3 дня.
+              </div>
+              <textarea
+                className="report-text"
+                autoFocus
+                rows={5}
+                value={reportText}
+                placeholder="Шаги, что ожидали, что получилось…"
+                onChange={e => setReportText(e.target.value)}
+                onKeyDown={e => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !reportBusy) {
+                    e.preventDefault();
+                    setReportBusy(true);
+                    void s.reportIssue(reportText).then(path => {
+                      setReportBusy(false);
+                      setReportPath(path);
+                      if (path) setReportText('');
+                    });
+                  }
+                }}
+              />
+              {reportPath ? (
+                <div className="report-ok">
+                  <Check size={12} />
+                  <span title={reportPath}>{reportPath}</span>
+                  <button
+                    className="btn sm"
+                    style={{ flex: 'none' }}
+                    onClick={() => void invoke('open_folder', { path: reportPath })}
+                  >
+                    Папка
+                  </button>
+                  <button
+                    className="btn sm"
+                    style={{ flex: 'none' }}
+                    title="Скопировать описание для письма или чата"
+                    onClick={() =>
+                      void navigator.clipboard.writeText(
+                        `CatCut 1.0.2 · report\n\n${reportText.trim()}\n\nЛоги: ${reportPath}/logs.txt`
+                      )
+                    }
+                  >
+                    Копировать
+                  </button>
+                  <button
+                    className="btn sm"
+                    style={{ flex: 'none' }}
+                    title="Открыть новую задачу на GitHub с описанием — логи приложите из папки отчёта"
+                    onClick={() => {
+                      const title = encodeURIComponent('Отчёт об ошибке CatCut');
+                      const body = encodeURIComponent(
+                        `**Что не работает**\n\n${reportText.trim() || '(описание не указано)'}\n\n` +
+                          `**Система**\n\n- CatCut 1.0.2\n- логи: приложу файл из папки отчёта\n`
+                      );
+                      const url = `https://github.com/Tigruly/catcut/issues/new?title=${title}&body=${body}`;
+                      if (isTauri()) void invoke('open_url', { url }).catch(() => undefined);
+                      else window.open(url, '_blank', 'noopener');
+                    }}
+                  >
+                    GitHub issue
+                  </button>
+                </div>
+              ) : null}
+              <div className="report-actions">
+                <button className="btn" onClick={() => setShowReport(false)} disabled={reportBusy}>
+                  Закрыть
+                </button>
+                <button className="btn-accent" disabled={reportBusy} onClick={() => {
+                  setReportBusy(true);
+                  void s.reportIssue(reportText).then(path => {
+                    setReportBusy(false);
+                    setReportPath(path);
+                    if (path) setReportText('');
+                  });
+                }}>
+                  {reportBusy ? 'Собираю…' : 'Сохранить отчёт · ⌘↵'}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );

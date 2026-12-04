@@ -75,6 +75,10 @@ export function SettingsStage() {
   const activeThreads = Math.max(1, Math.min(cpu, Math.floor((cpu * s.settings.limit) / 100)));
   const niceLevel = Math.round(((100 - s.settings.limit) / 80) * 15);
   const sliderPct = Math.max(0, Math.min(100, ((s.settings.limit - 20) / 80) * 100));
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportText, setReportText] = useState('');
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportPath, setReportPath] = useState<string | null>(null);
 
   return (
     <>
@@ -209,6 +213,94 @@ export function SettingsStage() {
             Действует на декодеры, склейку 50/50, субтитры, Whisper, анализ, прокси предпросмотра и
             трекинг лица.
           </div>
+        </div>
+
+        <div className="sec">
+          <div className="sec-h">
+            <div className="sec-t">Диагностика и обратная связь</div>
+            <span className="sec-note">логи · 3 дня</span>
+          </div>
+          <div className="sec-sub" style={{ marginBottom: 8 }}>
+            Приложение пишет команды и состояние в файл-лог (с ротацией раз в 5 минут, старые
+            записи удаляются через три дня). Если что-то сломалось — опишите проблему, отчёт
+            сохранится вместе с логами и его можно переслать разработчику.
+          </div>
+          {reportOpen ? (
+            <>
+              <textarea
+                value={reportText}
+                placeholder="Что именно не работает: шаги, что ожидали, что получилось…"
+                onChange={event => setReportText(event.target.value)}
+                rows={4}
+                style={{
+                  width: '100%',
+                  padding: '7px 9px',
+                  borderRadius: 7,
+                  border: '1px solid #2A303B',
+                  background: '#101319',
+                  color: 'var(--v2-text)',
+                  fontSize: 11.5,
+                  resize: 'vertical',
+                  fontFamily: 'inherit',
+                }}
+              />
+              <div className="row" style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                <button
+                  className="btn-accent btn-wide"
+                  disabled={reportBusy}
+                  onClick={() => {
+                    setReportBusy(true);
+                    void s.reportIssue(reportText).then(path => {
+                      setReportBusy(false);
+                      setReportPath(path);
+                      setReportOpen(false);
+                    });
+                  }}
+                >
+                  {reportBusy ? 'Собираю…' : 'Сохранить отчёт с логами'}
+                </button>
+                <button
+                  className="btn btn-wide"
+                  onClick={() => {
+                    setReportOpen(false);
+                    setReportText('');
+                  }}
+                >
+                  Отмена
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="row" style={{ display: 'flex', gap: 6 }}>
+              <button
+                className="btn-accent btn-wide"
+                onClick={() => {
+                  setReportPath(null);
+                  setReportOpen(true);
+                }}
+              >
+                <TriangleAlert size={13} />
+                Сообщить об ошибке
+              </button>
+              <button className="btn btn-wide" onClick={() => void s.openLogs()}>
+                Открыть логи
+              </button>
+            </div>
+          )}
+          {reportPath ? (
+            <div className="cookies" style={{ color: '#7BE3AE', marginTop: 8 }}>
+              <Check size={12} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{reportPath}</span>
+              <button
+                className="iconbtn"
+                title="Открыть папку с отчётом"
+                style={{ width: 24, height: 24, flex: 'none' }}
+                onClick={() => void invoke('open_folder', { path: reportPath })}
+              >
+                <Check size={12} />
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
     </>

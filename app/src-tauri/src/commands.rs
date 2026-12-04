@@ -10,6 +10,7 @@ use crate::duration::{self, LengthPreset, MomentLimits};
 use crate::export::{self, ExportOptions, ExportResult, ExportTick};
 use crate::ffmpeg::{ensure_file, Toolchain};
 use crate::media::{self, MediaInfo};
+use crate::logging;
 use crate::platform;
 use crate::projects;
 use crate::resources::{self, ResourceLimit, SystemStats};
@@ -19,7 +20,26 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::AppHandle;
+use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
+
+#[tauri::command]
+pub fn report_issue(app: AppHandle, description: String) -> Result<logging::ReportResult, String> {
+    logging::report(&app, &description)
+}
+
+/// Открывает папку с логами в Finder/Проводнике.
+#[tauri::command]
+pub fn open_logs(app: AppHandle) -> Result<String, String> {
+    let base = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("не удалось получить каталог данных: {e}"))?;
+    let dir = base.join("logs");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    platform::open_path(&dir)?;
+    Ok(dir.to_string_lossy().into_owned())
+}
 
 #[tauri::command]
 pub fn projects_list(app: AppHandle) -> Result<Vec<projects::ProjectSummary>, String> {
@@ -28,16 +48,19 @@ pub fn projects_list(app: AppHandle) -> Result<Vec<projects::ProjectSummary>, St
 
 #[tauri::command]
 pub fn project_save(app: AppHandle, id: String, json: String) -> Result<(), String> {
+    logging::log("info", "cmd", &format!("project_save id={id} bytes={}", json.len()));
     projects::save(&app, &id, &json)
 }
 
 #[tauri::command]
 pub fn project_load(app: AppHandle, id: String) -> Result<String, String> {
+    logging::log("info", "cmd", &format!("project_load id={id}"));
     projects::load(&app, &id)
 }
 
 #[tauri::command]
 pub fn project_delete(app: AppHandle, id: String) -> Result<(), String> {
+    logging::log("info", "cmd", &format!("project_delete id={id}"));
     projects::delete(&app, &id)
 }
 
@@ -101,6 +124,7 @@ fn begin_job(phase: &str, message: &str) -> Result<(), String> {
     if slot.as_ref().is_some_and(|job| !job.done) {
         return Err("Дождитесь завершения текущей операции".into());
     }
+    logging::log("info", "job", &format!("{phase}: {message}"));
     *slot = Some(Job {
         phase: phase.to_string(),
         message: message.to_string(),
@@ -160,6 +184,11 @@ fn finish_analysis(result: Result<Analysis, String>) {
             job.done = true;
             match result {
                 Ok(analysis) => {
+                    logging::log(
+                        "info",
+                        "job",
+                        &format!("анализ готов: найдено {}, показано {}", analysis.found, analysis.returned),
+                    );
                     job.phase = "done".to_string();
                     job.percent = 100.0;
                     job.message = format!(
@@ -169,6 +198,7 @@ fn finish_analysis(result: Result<Analysis, String>) {
                     job.analysis = Some(analysis);
                 }
                 Err(err) => {
+                    logging::log("error", "job", &format!("анализ не удался: {err}"));
                     job.phase = "error".to_string();
                     job.message = format!("Анализ не удался: {err}");
                     job.error = Some(err);
@@ -184,12 +214,14 @@ fn finish_export(result: Result<ExportResult, String>) {
             job.done = true;
             match result {
                 Ok(export) => {
+                    logging::log("info", "job", &format!("экспорт готов: {} клипов", export.files.len()));
                     job.phase = "done".to_string();
                     job.percent = 100.0;
                     job.message = format!("Готово: {} клипов", export.files.len());
                     job.export = Some(export);
                 }
                 Err(err) => {
+                    logging::log("error", "job", &format!("экспорт не удался: {err}"));
                     job.phase = "error".to_string();
                     job.message = format!("Экспорт не удался: {err}");
                     job.error = Some(err);
@@ -205,6 +237,7 @@ fn finish_download(result: Result<DownloadSnapshot, String>) {
             job.done = true;
             match result {
                 Ok(download) => {
+                    logging::log("info", "job", &format!("скачано: {}", download.path));
                     job.phase = "done".to_string();
                     job.percent = 100.0;
                     job.message = format!("Скачано: {}", download.title);
@@ -226,6 +259,11 @@ fn finish_transcribe(result: Result<Transcript, String>) {
             job.done = true;
             match result {
                 Ok(transcript) => {
+                    logging::log(
+                        "info",
+                        "job",
+                        &format!("субтитры готовы: реплик {}", transcript.segments),
+                    );
                     job.phase = "done".to_string();
                     job.percent = 100.0;
                     job.message = format!("Распознано реплик: {}", transcript.segments);
@@ -359,6 +397,14 @@ pub fn start_analysis(
     use_speech: Option<bool>,
     subs_lang: Option<String>,
 ) -> Result<(), String> {
+    logging::log(
+        "info",
+        "cmd",
+        &format!(
+            "start_analysis path={path} top={:?} speech={:?} lang={:?}",
+            top, use_speech, subs_lang
+        ),
+    );
     ensure_file(Path::new(&path))?;
     let limits = limits_from_options(min_len, max_len)?;
     let top = top_from_option(top);
@@ -410,6 +456,17 @@ fn limits_from_options(min_len: Option<f64>, max_len: Option<f64>) -> Result<Mom
 /// распознаёт речь, потом режет.
 #[tauri::command]
 pub fn start_export(mut options: ExportOptions) -> Result<(), String> {
+    logging::log(
+        "info",
+        "cmd",
+        &format!(
+            "start_export input={} format={} moments={} out={:?}",
+            options.input,
+            options.format,
+            options.moments.len(),
+            options.output_dir
+        ),
+    );
     if options.moments.is_empty() {
         return Err("не выбрано ни одного момента".to_string());
     }
@@ -490,6 +547,7 @@ pub fn start_download(
     outdir: Option<String>,
     resource_percent: Option<u32>,
 ) -> Result<(), String> {
+    logging::log("info", "cmd", &format!("start_download url={url} quality={quality}"));
     ytdlp::validate_url(&url)?;
     ytdlp::validate_quality(quality)?;
     let limit = ResourceLimit::from_option(resource_percent)?;
@@ -558,6 +616,11 @@ pub fn start_transcribe(
     windows: Option<Vec<TranscribeWindow>>,
     force: Option<bool>,
 ) -> Result<(), String> {
+    logging::log(
+        "info",
+        "cmd",
+        &format!("start_transcribe path={path} lang={lang} force={:?}", force),
+    );
     ensure_file(Path::new(&path))?;
     let lang = subs::normalize_lang(&lang)?;
     let limit = ResourceLimit::from_option(resource_percent)?;
@@ -709,6 +772,11 @@ pub async fn analyze_face_crop(
     slot_aspect: Option<f64>,
     crop_zoom: Option<f64>,
 ) -> Result<crate::facecrop::FaceTrajectory, String> {
+    logging::log(
+        "info",
+        "cmd",
+        &format!("analyze_face_crop path={path} start={start:.1} dur={duration:.1}"),
+    );
     tauri::async_runtime::spawn_blocking(move || {
         set_aux_status("facecrop", "Анализ лица в кадре и расчёт плавной траектории…", 35.0);
         let tc = Toolchain::discover()?;

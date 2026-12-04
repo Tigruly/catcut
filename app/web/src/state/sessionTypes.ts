@@ -140,6 +140,10 @@ export type SessionValue = {
   safe: boolean;
   notice: string | null;
   setNotice: (message: string | null) => void;
+  /** Сохраняет отчёт об ошибке (текст + логи + система) и возвращает путь. */
+  reportIssue: (description: string) => Promise<string | null>;
+  /** Открывает папку с логами. */
+  openLogs: () => Promise<void>;
   outputDir: string | null;
   pickOutputDir: () => Promise<void>;
   clearOutputDir: () => void;
