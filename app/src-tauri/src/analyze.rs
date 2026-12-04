@@ -527,6 +527,13 @@ fn hook_from_text(raw: &str) -> String {
     }
 }
 
+/// Слова-паразиты и мусор ASR — вычищаем их из цитаты.
+const FILLER_WORDS: &[&str] = &[
+    "ну", "вот", "короче", "типа", "как бы", "ээ", "эээ", "эм", "ммм",
+    "значит", "так сказать", "в общем-то", "блин", "блять", "ёпт",
+    "uh", "um", "like", "you know", "i mean",
+];
+
 /// Служебные слова, которые не годятся в хэштеги.
 const HASHTAG_STOPWORDS: &[&str] = &[
     "который", "которая", "которое", "которые", "этого", "этому", "этот", "эта", "это",
@@ -544,7 +551,7 @@ fn hashtags_from_text(text: &str) -> Vec<String> {
     for raw in text.split(|c: char| !c.is_alphanumeric()) {
         let word = raw.to_lowercase().replace('ё', "е");
         let len = word.chars().count();
-        if len < 5 || len > 24 {
+        if len < 6 || len > 24 {
             continue;
         }
         if word.chars().all(|c| c.is_numeric()) || HASHTAG_STOPWORDS.contains(&word.as_str()) {
@@ -558,7 +565,7 @@ fn hashtags_from_text(text: &str) -> Vec<String> {
 
     let mut tags: Vec<String> = vec!["#shorts".into(), "#reels".into(), "#tiktok".into()];
     for (word, count) in pairs {
-        if tags.len() >= 7 || count < 2 {
+        if tags.len() >= 6 || count < 2 {
             break;
         }
         let tag = format!("#{word}");
@@ -572,51 +579,104 @@ fn hashtags_from_text(text: &str) -> Vec<String> {
 /// Описание для публикации: хук и короткая цитата из речи, без дублей.
 fn description_from_text(hook: &str, full_text: &str) -> String {
     const LIMIT: usize = 210;
-    let cleaned = full_text.split_whitespace().collect::<Vec<_>>().join(" ");
+    const MIN_SENTENCE: usize = 24;
+
+    let mut cleaned = full_text.split_whitespace().collect::<Vec<_>>().join(" ");
+    for filler in FILLER_WORDS {
+        cleaned = replace_word_ci(&cleaned, filler, "");
+    }
+    cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
     let cleaned = cleaned.trim();
 
-    // Цитата: первое предложение целиком, иначе — до границы слова.
-    let mut quote = String::new();
+    // Режем на предложения и берём самое содержательное (длинное, но до лимита):
+    // так цитата не обрывается на «ну вот, значит…» из начала.
+    let mut sentences: Vec<String> = Vec::new();
+    let mut current = String::new();
     for ch in cleaned.chars() {
-        if quote.chars().count() >= LIMIT.min(150) {
-            break;
-        }
-        quote.push(ch);
+        current.push(ch);
         if matches!(ch, '.' | '!' | '?') {
-            break;
+            let text = current.trim().to_string();
+            if text.chars().count() >= MIN_SENTENCE {
+                sentences.push(text);
+            }
+            current.clear();
         }
     }
-    let mut quote = quote.trim().to_string();
-    if quote.is_empty() {
-        return hook.trim().to_string();
+    let tail = current.trim();
+    if tail.chars().count() >= MIN_SENTENCE {
+        sentences.push(tail.to_string());
     }
-    if quote.chars().count() > 200 {
+    let chosen = sentences
+        .iter()
+        .filter(|sentence| sentence.chars().count() <= LIMIT)
+        .max_by_key(|sentence| sentence.chars().count())
+        .cloned()
+        .or_else(|| sentences.first().cloned())
+        .unwrap_or_default();
+
+    let mut quote = if chosen.is_empty() {
+        cleaned.to_string()
+    } else {
+        chosen
+    };
+    quote = quote
+        .trim_start_matches(['«', '"', '—', '-', ' '])
+        .trim_matches(|c: char| c == '"' || c == '»' || c == ' ' || c == '…')
+        .to_string();
+    if quote.chars().count() > LIMIT {
         let cut = quote
             .char_indices()
-            .take_while(|(i, _)| *i < 190)
+            .take_while(|(i, _)| *i < LIMIT - 20)
             .map(|(i, _)| i)
             .last()
             .unwrap_or(0);
-        quote = quote[..cut].trim_end_matches(|c: char| {
-            c.is_whitespace() || matches!(c, ',' | ';' | ':' | '—' | '-')
-        }).to_string();
+        quote = quote[..cut]
+            .trim_end_matches(|c: char| {
+                c.is_whitespace() || matches!(c, ',' | ';' | ':' | '—' | '-')
+            })
+            .to_string();
         quote.push('…');
     }
-    quote = quote
-        .trim_start_matches(['«', '"', '—', '-', ' '])
-        .trim_end()
-        .to_string();
 
     let hook = hook.trim();
     if hook.is_empty() {
         return quote;
     }
-    // Хук может быть началом той же фразы — тогда не дублируем его.
     let hook_head: String = hook.to_lowercase().chars().take(24).collect();
     if !hook_head.is_empty() && quote.to_lowercase().starts_with(&hook_head) {
         return quote;
     }
     format!("{hook}\n\n«{quote}»")
+}
+
+/// Заменяет слово целиком без учёта регистра (для чистки слов-паразитов).
+fn replace_word_ci(text: &str, needle: &str, replacement: &str) -> String {
+    let lower = text.to_lowercase();
+    let mut out = String::with_capacity(text.len());
+    let mut idx = 0usize;
+    while let Some(pos) = lower[idx..].find(needle) {
+        let start = idx + pos;
+        let end = start + needle.len();
+        let before_ok = text[..start]
+            .chars()
+            .next_back()
+            .map(|c| !c.is_alphanumeric())
+            .unwrap_or(true);
+        let after_ok = text[end..]
+            .chars()
+            .next()
+            .map(|c| !c.is_alphanumeric())
+            .unwrap_or(true);
+        out.push_str(&text[idx..start]);
+        if before_ok && after_ok {
+            out.push_str(replacement);
+        } else {
+            out.push_str(&text[start..end]);
+        }
+        idx = end;
+    }
+    out.push_str(&text[idx..]);
+    out
 }
 
 /// Режет один активный участок на сегменты не длиннее `max_len`.
@@ -1501,9 +1561,17 @@ mod tests {
         assert!(desc.chars().count() < 260, "описание слишком длинное: {desc}");
 
         // Хук — отдельная мысль: добавляем цитату в кавычках.
-        let desc2 = description_from_text("Смотри до конца", "А теперь главное: деньги любят тишину.");
+        let desc2 = description_from_text("Смотри до конца", "А теперь главное: деньги любят тишину и порядок.");
         assert!(desc2.starts_with("Смотри до конца"), "desc2={desc2}");
         assert!(desc2.contains('«'), "цитата должна быть в кавычках: {desc2}");
+
+        // Слова-паразиты вычищаются, а не попадают в пост.
+        let desc3 = description_from_text(
+            "Главный секрет",
+            "Ну вот, короче, это было очень смешное выступление и зрители смеялись.",
+        );
+        assert!(!desc3.contains("ну вот"), "паразиты остались: {desc3}");
+        assert!(!desc3.contains("короче"), "паразиты остались: {desc3}");
     }
 
     #[test]

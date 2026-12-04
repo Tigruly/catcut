@@ -717,14 +717,33 @@ pub fn export(
             None
         };
 
-        let description = build_clip_description(
-            index,
-            raw_hook_title.as_deref(),
-            srt_cues.as_deref(),
-            start,
-            end,
-            &options.project,
-        );
+        /* Если описание и хэштеги уже отредактированы в интерфейсе —
+           экспорт берёт их, иначе собирает текст из речи. */
+        let custom_desc = moment
+            .description
+            .as_deref()
+            .map(str::trim)
+            .filter(|text| !text.is_empty());
+        let custom_tags: Vec<&str> = moment
+            .hashtags
+            .iter()
+            .map(|tag| tag.trim())
+            .filter(|tag| !tag.is_empty())
+            .collect();
+        let description = match custom_desc {
+            Some(text) if !custom_tags.is_empty() => {
+                format!("{text}\n\n{}", custom_tags.join(" "))
+            }
+            Some(text) => text.to_string(),
+            None => build_clip_description(
+                index,
+                raw_hook_title.as_deref(),
+                srt_cues.as_deref(),
+                start,
+                end,
+                &options.project,
+            ),
+        };
         passport_blocks.push(format!(
             "=== Клип {:02}: {} ({} – {}) ===\nФайл: {}\n{}\n",
             index + 1,

@@ -520,10 +520,12 @@ export function ExportInspector() {
     return idx >= 0 ? s.exportState.files[idx] : undefined;
   };
 
-  const copyPostText = (m: (typeof list)[number], idx: number, exportedDesc?: string) => {
-    const text =
-      exportedDesc ||
-      (() => {
+  const textFor = (m: (typeof list)[number], idx: number): string => {
+    const stored = [m.description ?? '', (m.hashtags ?? []).join(' ')]
+      .map(part => part.trim())
+      .filter(Boolean);
+    if (stored.length) return stored.join('\n\n');
+    return (() => {
         const hook = resolveClipHook(m, idx, s.cues);
         const lines = s.cues
           .filter(c => c.end > m.start + 0.1 && c.start < m.end)
@@ -532,15 +534,96 @@ export function ExportInspector() {
           .join(' ');
         return `${hook}${lines ? `\n\n«${lines}»` : ''}\n\n#shorts #reels #tiktok #рек`;
       })();
+  };
+
+  const copyPostText = (m: (typeof list)[number], idx: number, exportedDesc?: string) => {
+    const text = exportedDesc || textFor(m, idx);
     void navigator.clipboard.writeText(text).then(() => {
       setCopiedId(m.id);
       window.setTimeout(() => setCopiedId(curr => (curr === m.id ? null : curr)), 1800);
     });
   };
 
+  const postM = s.moments.find(m => m.id === s.focusId) ?? list[0];
+
   return (
     <div className="panels">
       <div className="panel" style={{ display: 'flex', overflowY: 'auto' }}>
+        {postM ? (
+          <div className="sec">
+            <div className="sec-h">
+              <div className="sec-t">Пост для публикации</div>
+              <span className="sec-note">
+                {Math.round((postM.description ?? '').length)} симв. · {(postM.hashtags ?? []).length} тегов
+              </span>
+            </div>
+            <div className="sec-sub" style={{ marginBottom: 7 }}>
+              Описание и хэштеги выбранного клипа. Скопируйте и вставьте в площадку вместе с
+              готовым MP4 — пост прилагается к ролику.
+            </div>
+            <textarea
+              value={postM.description ?? ''}
+              placeholder="Описание клипа"
+              onChange={e => s.updateMomentPost(postM.id, e.target.value, postM.hashtags ?? [])}
+              rows={4}
+              style={{
+                width: '100%',
+                padding: '7px 9px',
+                borderRadius: 7,
+                border: '1px solid #2A303B',
+                background: '#101319',
+                color: 'var(--v2-text)',
+                fontSize: 11.5,
+                resize: 'vertical',
+                fontFamily: 'inherit',
+              }}
+            />
+            <input
+              type="text"
+              value={(postM.hashtags ?? []).join(' ')}
+              placeholder="#shorts #reels #tiktok"
+              onChange={e => {
+                const tags = e.target.value
+                  .split(/[\s,]+/)
+                  .map(tag => tag.trim())
+                  .filter(Boolean)
+                  .map(tag => (tag.startsWith('#') ? tag : `#${tag}`));
+                s.updateMomentPost(postM.id, postM.description ?? '', tags);
+              }}
+              style={{
+                width: '100%',
+                marginTop: 6,
+                padding: '7px 9px',
+                borderRadius: 7,
+                border: '1px solid #2A303B',
+                background: '#101319',
+                color: 'var(--v2-text)',
+                fontSize: 11.5,
+              }}
+            />
+            <div className="row" style={{ display: 'flex', gap: 6, marginTop: 7 }}>
+              <button
+                className="btn-accent btn-wide"
+                onClick={() => void navigator.clipboard.writeText(textFor(postM, list.indexOf(postM)))}
+              >
+                <Copy size={13} />
+                Скопировать пост
+              </button>
+              <button
+                className="btn btn-wide"
+                disabled={!list.length}
+                title="Все посты пачки одной вставкой, разделённые линией"
+                onClick={() =>
+                  void navigator.clipboard.writeText(
+                    list.map((m, i) => textFor(m, i)).join('\n\n———\n\n')
+                  )
+                }
+              >
+                Все посты · {list.length}
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div className="sec" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           <div className="sec-h">
             <div className="sec-t">Очередь клипов</div>
