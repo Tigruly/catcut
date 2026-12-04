@@ -217,8 +217,20 @@ export function V2App() {
   const [reportText, setReportText] = useState('');
   const [reportBusy, setReportBusy] = useState(false);
   const [reportPath, setReportPath] = useState<string | null>(null);
+  const [tgStatus, setTgStatus] = useState<{ configured: boolean; chatFound: boolean; target: string } | null>(null);
+  const [tgToken, setTgToken] = useState('');
+  const [tgBusy, setTgBusy] = useState(false);
+  const [tgMessage, setTgMessage] = useState<string | null>(null);
   useEffect(() => onJob(job => setLiveJob(job)), []);
   useEffect(() => onAux(aux => setAuxJob(aux)), []);
+
+  /* Статус Telegram подтягиваем при открытии окна отчёта. */
+  useEffect(() => {
+    if (!showReport || !isTauri()) return;
+    void invoke<{ configured: boolean; chatFound: boolean; target: string }>('telegram_status')
+      .then(res => setTgStatus(res))
+      .catch(() => setTgStatus(null));
+  }, [showReport]);
 
   const runningJob = liveJob && !liveJob.done ? liveJob : null;
   const runningAux = auxJob && auxJob.active ? auxJob : null;
@@ -2686,6 +2698,94 @@ export function V2App() {
                   </button>
                 </div>
               ) : null}
+              <div className="tg-box">
+                <div className="tg-head">
+                  <span>Telegram</span>
+                  <span className="sec-note">{tgStatus?.target ?? '@tigruly11'}</span>
+                </div>
+                {tgStatus?.configured ? (
+                  <div className="row" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      className="btn-accent"
+                      style={{ flex: 1 }}
+                      disabled={tgBusy}
+                      onClick={() => {
+                        setTgBusy(true);
+                        setTgMessage(null);
+                        void invoke<{ files: string[]; target: string }>('telegram_send_report', {
+                          description: reportText,
+                        })
+                          .then(res => {
+                            setTgBusy(false);
+                            setTgMessage(res ? `Отправлено ${res.target} · ${res.files.join(', ')}` : null);
+                          })
+                          .catch(e => {
+                            setTgBusy(false);
+                            setTgMessage(String(e).replace(/^Error:\s*/, ''));
+                          });
+                      }}
+                    >
+                      {tgBusy ? 'Отправляю…' : `Отправить отчёт в ${tgStatus.target}`}
+                    </button>
+                    <button
+                      className="btn"
+                      onClick={() =>
+                        void invoke('telegram_find_chat')
+                          .then(() => setTgMessage('Чат найден — можно отправлять'))
+                          .catch(e => setTgMessage(String(e).replace(/^Error:\s*/, '')))
+                      }
+                    >
+                      Найти чат
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="sec-sub" style={{ marginBottom: 6 }}>
+                      Создайте бота у @BotFather, вставьте токен и попросите получателя написать боту
+                      <b> /start</b> — после этого отчёт уйдёт в Telegram.
+                    </div>
+                    <div className="row" style={{ display: 'flex', gap: 6 }}>
+                      <input
+                        type="password"
+                        value={tgToken}
+                        placeholder="123456:ABC-DEF…"
+                        onChange={e => setTgToken(e.target.value)}
+                        style={{ flex: 1, minWidth: 0, padding: '7px 9px', borderRadius: 7, border: '1px solid #2A303B', background: '#101319', color: 'var(--v2-text)', fontSize: 11.5 }}
+                      />
+                      <button
+                        className="btn"
+                        disabled={tgBusy || !tgToken.trim()}
+                        onClick={() => {
+                          setTgBusy(true);
+                          setTgMessage(null);
+                          void invoke<string>('telegram_set_token', { token: tgToken })
+                            .then(res => {
+                              setTgBusy(false);
+                              setTgToken('');
+                              setTgMessage(`Бот ${res} подключён`);
+                              void invoke<{ configured: boolean; chatFound: boolean; target: string }>('telegram_status').then(setTgStatus);
+                            })
+                            .catch(e => {
+                              setTgBusy(false);
+                              setTgMessage(String(e).replace(/^Error:\s*/, ''));
+                            });
+                        }}
+                      >
+                        Подключить
+                      </button>
+                    </div>
+                  </>
+                )}
+                {tgMessage ? <div className="tg-msg">{tgMessage}</div> : null}
+                <button
+                  className="btn sm"
+                  style={{ marginTop: 6 }}
+                  onClick={() => void invoke('telegram_open_chat').catch(() => undefined)}
+                >
+                  Открыть чат {tgStatus?.target ?? '@tigruly11'}
+                </button>
+              </div>
+
               <div className="report-actions">
                 <button className="btn" onClick={() => setShowReport(false)} disabled={reportBusy}>
                   Закрыть

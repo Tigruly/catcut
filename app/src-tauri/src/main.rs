@@ -16,6 +16,7 @@ mod media_server;
 mod platform;
 mod projects;
 mod publish;
+mod telegram;
 mod resources;
 mod selftest;
 mod subs;
@@ -204,6 +205,11 @@ fn run_app() -> Result<(), String> {
             publish::publish_login_poll,
             publish::publish_login_start,
             publish::publish_status,
+            telegram::telegram_open_chat,
+            telegram::telegram_send_report,
+            telegram::telegram_find_chat,
+            telegram::telegram_set_token,
+            telegram::telegram_status,
             commands::open_logs,
             commands::projects_list,
             commands::project_save,
