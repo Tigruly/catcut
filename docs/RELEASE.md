@@ -1,8 +1,9 @@
-# CatCut 1.0.2 — macOS universal (Apple Silicon + Intel)
+# CatCut 1.0.3 — macOS universal + Windows x64
 
 ## Файлы
-- `CatCut-1.0.2-macos-universal.dmg` — установщик: открыть, перетащить в Applications.
-- `CatCut-1.0.2-macos-universal.zip` — просто приложение, если DMG неудобен.
+- `CatCut-1.0.3-macos-universal.dmg` — macOS: открыть, перетащить в Applications.
+- `CatCut-1.0.3-macos-universal.zip` — macOS архивом.
+- `CatCut_1.0.3_x64-setup.exe` — Windows 10/11 x64: запустить, SmartScreen → «Выполнить в любом случае».
 - `SHA256SUMS.txt` — контрольные суммы.
 
 Проверка: `shasum -a 256 -c SHA256SUMS.txt`
@@ -37,7 +38,7 @@ Google Drive / Dropbox / Яндекс Диск → загрузить DMG → «
 Telegram: отправить DMG в «Избранное», затем переслать.
 
 ## Если захотите настоящую подпись Apple
-Сейчас подпись ad-hoc: у других macOS покажет «Не удалось проверить разработчика».
+macOS подписан ad-hoc, Windows — без подписи: отсюда предупреждения Gatekeeper/SmartScreen.
 Чтобы убрать это предупреждение, нужен Apple Developer ID ($99/год) и нотаризация:
 ```bash
 # после покупки сертификата

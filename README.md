@@ -7,14 +7,14 @@
 **Локальная студия вертикальных клипов из длинных видео — без облака, подписок и лимитов.**
 
 Нарезка под TikTok · Reels · Shorts, офлайн Whisper-субтитры, авто-слежение за говорящим,
-кроп под любые форматы и GPU-экспорт на Mac.
+кроп под любые форматы, готовая описание+хэштеги и публикация на YouTube. macOS и Windows.
 
 [![Release](https://img.shields.io/github/v/release/Tigruly/catcut?color=22d3ee&label=release)](https://github.com/Tigruly/catcut/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Tigruly/catcut/total?color=67e8f9&label=downloads)](https://github.com/Tigruly/catcut/releases)
-[![Platform](https://img.shields.io/badge/macOS-13%2B%20·%20universal-0ea5e9)](https://github.com/Tigruly/catcut/releases/latest)
+[![Platform](https://img.shields.io/badge/macOS%2013%2B%20·%20Windows%2010%2B-0ea5e9)](https://github.com/Tigruly/catcut/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-35d07f)](LICENSE)
 
-[⬇️ Скачать для macOS](https://github.com/Tigruly/catcut/releases/latest) · [✨ Возможности](#-возможности) · [⚡ Установка](#-установка) · [🛠 Сборка](#-сборка-из-исходников)
+[⬇️ Скачать](https://github.com/Tigruly/catcut/releases/latest) · [✨ Возможности](#-возможности) · [⚡ Установка](#-установка) · [🛠 Сборка](#-сборка-из-исходников)
 
 </div>
 
@@ -62,13 +62,14 @@ CatCut превращает подкасты, стримы, интервью и 
 | 🗂 **Проекты** | отдельный файл на проект, поиск и переименование, автосохранение, экспорт одного клипа или всей пачки |
 | 🎛 **Контроль нагрузки** | лимит CPU `20–100 %`, мониторинг CPU/RAM/GPU/диска в реальном времени, бенчмарк энкодеров |
 
-Экспорт на macOS идёт через **Apple VideoToolbox** с автоматическим откатом на CPU (`libx264`).
+Экспорт на macOS идёт через **Apple VideoToolbox**, на Windows — через GPU-энкодеры (NVENC/QSV/AMF) с откатом на CPU (`libx264`).
 
 **Горячие клавиши:** `⌘1…⌘6` — разделы, `⌘E` — экспорт, `Пробел` — пуск/пауза,
 `←/→` — ±1 с (`Alt` — ±0.2 с, `Shift` — ±5 с), `I`/`O` — границы клипа, пинч на таймпаде — зум таймлайна.
 
 ## ⚡ Установка
 
+**macOS 13+ (Apple Silicon и Intel)**
 1. Скачайте **`CatCut-x.y.z-macos-universal.dmg`** со страницы [Releases](https://github.com/Tigruly/catcut/releases/latest).
 2. Откройте DMG и перетащите **CatCut** в **Applications**.
 3. Первый запуск (приложение подписано ad-hoc, без нотаризации Apple):
@@ -78,7 +79,11 @@ CatCut превращает подкасты, стримы, интервью и 
      xattr -dr com.apple.quarantine /Applications/CatCut.app
      ```
 
-**Требования:** macOS 13+, Apple Silicon или Intel, ~400 МБ на диске.
+**Windows 10/11 x64**
+1. Скачайте **`CatCut-x.y.z_x64-setup.exe`** из [Releases](https://github.com/Tigruly/catcut/releases/latest) и запустите.
+2. Если SmartScreen предупредит — **«Подробнее» → «Выполнить в любом случае»**.
+
+**Требования:** macOS 13+ / Windows 10+, ~400 МБ на диске.
 
 **Куда пишутся данные**
 - проекты: `~/Library/Application Support/app.catcut/projects`
