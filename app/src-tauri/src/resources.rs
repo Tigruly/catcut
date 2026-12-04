@@ -117,9 +117,9 @@ pub fn hide_console(cmd: &mut std::process::Command) {
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        // Не затираем приоритетный класс (IDLE/BELOW_NORMAL), выставленный выше.
-        let flags = cmd.get_creation_flags();
-        cmd.creation_flags(flags | CREATE_NO_WINDOW);
+        // Функция нужна для прямых запусков без приоритетных флагов;
+        // в resources::command флаги выставляются одним вызовом вместе с приоритетом.
+        cmd.creation_flags(CREATE_NO_WINDOW);
     }
     #[cfg(not(windows))]
     {
