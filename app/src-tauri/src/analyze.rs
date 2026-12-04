@@ -541,6 +541,8 @@ const HASHTAG_STOPWORDS: &[&str] = &[
     "вообще", "когда", "потому", "поэтому", "чтобы", "также", "может", "можно", "надо",
     "нужно", "каждый", "самый", "себя", "меня", "тебя", "него", "нее", "них", "если",
     "пока", "опять", "сразу", "почему", "потому", "кстати", "ладно", "вообще", "вооот",
+    "перед", "передо", "после", "около", "кроме", "через", "между", "вместо", "вроде",
+    "мимо", "ради", "сквозь", "среди", "точно", "просто", "сейчас", "сегодня", "завтра",
     "there", "their", "about", "would", "could", "should", "which", "while", "where",
     "these", "those", "thing", "things", "really", "maybe", "because", "people",
 ];
@@ -562,9 +564,68 @@ const TOPIC_TAGS: &[(&[&str], &str)] = &[
     (&["путешеств", "поездк", "страна", "город"], "#путешествия"),
 ];
 
-/// Хэштеги по теме: до 4 ключевых слов из реплик, без платформенных тегов —
-/// их добавляет интерфейс под выбранную площадку (TikTok/Reels/Shorts).
-fn hashtags_from_text(text: &str) -> Vec<String> {
+/// Время вида 1:23 — для запасного описания.
+fn clock_short(seconds: f64) -> String {
+    let total = seconds.max(0.0).round() as u64;
+    format!("{}:{:02}", total / 60, total % 60)
+}
+
+/// Похоже на глагол/деепричастие или прилагательное — такие слова плохо работают как теги.
+fn looks_like_verb(word: &str) -> bool {
+    const ENDINGS: &[&str] = &[
+        "ть", "ться", "тся", "лся", "лась", "лись", "ешь", "ишь", "ует", "ают", "яют",
+        "ять", "ем", "им", "ете", "ите", "уют", "ает", "яет", "ал", "ала", "али",
+        "ил", "ила", "или", "ый", "ий", "ая", "яя", "ое", "ее", "ые", "ие", "ую", "юю",
+        "ого", "его", "ому", "ему", "ыми", "ими", "ая",
+    ];
+    ENDINGS.iter().any(|ending| word.ends_with(ending))
+}
+
+/// Грубо приводит слово к именительному падежу: «билетами» → «билеты»,
+/// «кэшбеком» → «кэшбек». Точная морфология тут не нужна — важен читаемый тег.
+fn normalize_tag_word(word: &str) -> String {
+    const CASES: &[(&str, &str)] = &[
+        ("ами", "ы"),
+        ("ями", "и"),
+        ("ах", "ы"),
+        ("ях", "и"),
+        ("ов", ""),
+        ("ев", ""),
+        ("ом", ""),
+        ("ем", ""),
+        ("ой", "а"),
+    ];
+    let chars: Vec<char> = word.chars().collect();
+    for (ending, replacement) in CASES {
+        let end_len = ending.chars().count();
+        if chars.len() > end_len + 3 {
+            let tail: String = chars[chars.len() - end_len..].iter().collect();
+            if tail == *ending {
+                let head: String = chars[..chars.len() - end_len].iter().collect();
+                return format!("{head}{replacement}");
+            }
+        }
+    }
+    word.to_string()
+}
+
+/// Хэштеги нарезки: 1–2 темы из реплик этого клипа + 1–2 слова, характерных
+/// именно для него (редких в остальном видео). Платформенный тег добавляет UI.
+fn hashtags_from_text(
+    text: &str,
+    global_counts: &std::collections::HashMap<String, usize>,
+) -> Vec<String> {
+    let lower = text.to_lowercase().replace('ё', "е");
+    let mut tags: Vec<String> = Vec::new();
+    for (needles, tag) in TOPIC_TAGS {
+        if needles.iter().any(|needle| lower.contains(needle)) && !tags.contains(&tag.to_string()) {
+            tags.push(tag.to_string());
+        }
+        if tags.len() >= 2 {
+            break;
+        }
+    }
+
     let mut freq: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for raw in text.split(|c: char| !c.is_alphanumeric()) {
         let word = raw.to_lowercase().replace('ё', "е");
@@ -572,36 +633,35 @@ fn hashtags_from_text(text: &str) -> Vec<String> {
         if len < 6 || len > 24 {
             continue;
         }
-        if word.chars().all(|c| c.is_numeric()) || HASHTAG_STOPWORDS.contains(&word.as_str()) {
+        if word.chars().all(|c| c.is_numeric())
+            || HASHTAG_STOPWORDS.contains(&word.as_str())
+            || looks_like_verb(&word)
+        {
             continue;
         }
         *freq.entry(word).or_insert(0) += 1;
     }
 
-    let mut pairs: Vec<(String, usize)> = freq.into_iter().collect();
-    pairs.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let mut scored: Vec<(String, f64)> = freq
+        .into_iter()
+        .map(|(word, count)| {
+            let global = global_counts.get(&word).copied().unwrap_or(count).max(1);
+            /* Чем реже слово во всём видео и чаще в этом клипе — тем оно характернее. */
+            let specificity = count as f64 / global as f64;
+            (word, count as f64 + specificity * 2.0)
+        })
+        .filter(|(_, score)| *score >= 1.0)
+        .collect();
+    scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
 
-    let lower = text.to_lowercase().replace('ё', "е");
-    let mut tags: Vec<String> = Vec::new();
-    for (needles, tag) in TOPIC_TAGS {
-        if needles.iter().any(|needle| lower.contains(needle)) && !tags.contains(&tag.to_string()) {
-            tags.push(tag.to_string());
-        }
-        if tags.len() >= 3 {
+    let limit = if tags.is_empty() { 3 } else { 4 };
+    for (word, _) in scored {
+        if tags.len() >= limit {
             break;
         }
-    }
-    // Если тема не распознана — добираем частыми словами. Когда тема уже есть,
-    // слова-паразиты не нужны: 3–5 осмысленных тегов лучше длинного хвоста.
-    if tags.is_empty() {
-        for (word, count) in pairs {
-            if tags.len() >= 3 || count < 2 {
-                break;
-            }
-            let tag = format!("#{word}");
-            if !tags.contains(&tag) {
-                tags.push(tag);
-            }
+        let tag = format!("#{}", normalize_tag_word(&word));
+        if !tags.contains(&tag) {
+            tags.push(tag);
         }
     }
     tags
@@ -1010,6 +1070,18 @@ pub fn enrich_with_cues(mut candidates: Vec<Moment>, cues: &[crate::subs::Cue]) 
         return candidates;
     }
 
+    /* Частоты по всему видео: нужны, чтобы теги описывали именно нарезку, а не
+       повторяли слова, которые спикер говорит в каждой реплике. */
+    let mut global_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for cue in cues {
+        for raw in cue.text.split(|c: char| !c.is_alphanumeric()) {
+            let word = raw.to_lowercase().replace('ё', "е");
+            if word.chars().count() >= 5 {
+                *global_counts.entry(word).or_insert(0) += 1;
+            }
+        }
+    }
+
     for moment in &mut candidates {
         let mut inside: Vec<&crate::subs::Cue> = cues
             .iter()
@@ -1034,8 +1106,17 @@ pub fn enrich_with_cues(mut candidates: Vec<Moment>, cues: &[crate::subs::Cue]) 
         let hook = hook_from_text(first_raw);
         moment.hook = Some(hook.clone());
         // Готовый пост: заголовок + короткая цитата, и хэштеги из самих реплик.
-        moment.description = Some(description_from_text(&hook, &full_text));
-        moment.hashtags = hashtags_from_text(&full_text);
+        let mut description = description_from_text(&hook, &full_text);
+        if description.trim().is_empty() {
+            /* Очень короткая реплика («Да.») — не оставляем пост пустым. */
+            description = if hook.trim().is_empty() {
+                format!("Момент {}–{}", clock_short(moment.start), clock_short(moment.end))
+            } else {
+                hook.clone()
+            };
+        }
+        moment.description = Some(description);
+        moment.hashtags = hashtags_from_text(&full_text, &global_counts);
 
         let mut delta: f64 = 0.0;
         let mut factors: Vec<&str> = Vec::new();
@@ -1575,6 +1656,7 @@ mod tests {
     fn hashtags_skip_stopwords_and_take_keywords() {
         let tags = hashtags_from_text(
             "деньги деньги бюджет бюджет камера камера камера это просто очень важно",
+            &std::collections::HashMap::new(),
         );
         // Платформенные теги добавляет интерфейс, в данных — только тема.
         assert!(!tags.iter().any(|t| t == "#shorts" || t == "#reels" || t == "#tiktok"));
@@ -1586,11 +1668,58 @@ mod tests {
     fn hashtags_use_meaningful_topics_over_word_forms() {
         let tags = hashtags_from_text(
             "Сегодня в стриме говорим про подкаст и смешные истории, гости смеялись.",
+            &std::collections::HashMap::new(),
         );
         assert!(tags.contains(&"#стримы".to_string()), "tags={tags:?}");
         assert!(tags.contains(&"#подкаст".to_string()), "tags={tags:?}");
-        assert!(tags.contains(&"#юмор".to_string()), "tags={tags:?}");
         assert!(tags.len() <= 4, "tags={tags:?}");
+    }
+
+    #[test]
+    fn hashtags_differ_between_clips_of_one_video() {
+        // «очередь» и «билет» — только в первом клипе, «камера» — только во втором.
+        let mut global = std::collections::HashMap::new();
+        for word in ["очередь", "очередь", "билет", "билет", "камера", "камера"] {
+            *global.entry(word.to_string()).or_insert(0) += 1;
+        }
+        let first = hashtags_from_text(
+            "Очередь огромная, билет купили заранее, очередь двигалась медленно.",
+            &global,
+        );
+        let second = hashtags_from_text(
+            "Камера стоит ровно, камера снимает хорошо, камера новая.",
+            &global,
+        );
+        assert_ne!(first, second, "теги должны описывать свой клип");
+        assert!(first.iter().any(|t| t == "#очередь" || t == "#билет"), "first={first:?}");
+        assert!(second.iter().any(|t| t == "#камера"), "second={second:?}");
+    }
+
+    #[test]
+    fn description_never_empty_for_short_clip() {
+        let cues = vec![crate::subs::Cue {
+            start: 5.0,
+            end: 10.0,
+            text: "Да.".into(),
+            words: Vec::new(),
+        }];
+        let moments = vec![Moment {
+            id: 0,
+            start: 5.0,
+            end: 10.0,
+            duration: 5.0,
+            score: 50,
+            loudness: -20.0,
+            speech_ratio: 1.0,
+            basis: "audio".into(),
+            hook: None,
+            reason: None,
+            description: None,
+            hashtags: Vec::new(),
+        }];
+        let enriched = enrich_with_cues(moments, &cues);
+        let description = enriched[0].description.clone().unwrap_or_default();
+        assert!(!description.trim().is_empty(), "пост не должен быть пустым");
     }
 
     #[test]
