@@ -54,6 +54,12 @@ pub struct Moment {
     /// Объяснение, почему момент выбран (факторы оценки).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Готовое описание для публикации: хук + короткая цитата из речи.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Хэштеги для публикации (шорт-платформы + ключевые слова из речи).
+    #[serde(default)]
+    pub hashtags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -521,6 +527,98 @@ fn hook_from_text(raw: &str) -> String {
     }
 }
 
+/// Служебные слова, которые не годятся в хэштеги.
+const HASHTAG_STOPWORDS: &[&str] = &[
+    "который", "которая", "которое", "которые", "этого", "этому", "этот", "эта", "это",
+    "такой", "такая", "такое", "было", "были", "будет", "будут", "просто", "очень",
+    "вообще", "когда", "потому", "поэтому", "чтобы", "также", "может", "можно", "надо",
+    "нужно", "каждый", "самый", "себя", "меня", "тебя", "него", "нее", "них", "если",
+    "пока", "опять", "сразу", "почему", "потому", "кстати", "ладно", "вообще", "вооот",
+    "there", "their", "about", "would", "could", "should", "which", "while", "where",
+    "these", "those", "thing", "things", "really", "maybe", "because", "people",
+];
+
+/// Хэштеги: базовые шорт-платформы + до 4 ключевых слов из реплик.
+fn hashtags_from_text(text: &str) -> Vec<String> {
+    let mut freq: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for raw in text.split(|c: char| !c.is_alphanumeric()) {
+        let word = raw.to_lowercase().replace('ё', "е");
+        let len = word.chars().count();
+        if len < 5 || len > 24 {
+            continue;
+        }
+        if word.chars().all(|c| c.is_numeric()) || HASHTAG_STOPWORDS.contains(&word.as_str()) {
+            continue;
+        }
+        *freq.entry(word).or_insert(0) += 1;
+    }
+
+    let mut pairs: Vec<(String, usize)> = freq.into_iter().collect();
+    pairs.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+
+    let mut tags: Vec<String> = vec!["#shorts".into(), "#reels".into(), "#tiktok".into()];
+    for (word, count) in pairs {
+        if tags.len() >= 7 || count < 2 {
+            break;
+        }
+        let tag = format!("#{word}");
+        if !tags.contains(&tag) {
+            tags.push(tag);
+        }
+    }
+    tags
+}
+
+/// Описание для публикации: хук и короткая цитата из речи, без дублей.
+fn description_from_text(hook: &str, full_text: &str) -> String {
+    const LIMIT: usize = 210;
+    let cleaned = full_text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let cleaned = cleaned.trim();
+
+    // Цитата: первое предложение целиком, иначе — до границы слова.
+    let mut quote = String::new();
+    for ch in cleaned.chars() {
+        if quote.chars().count() >= LIMIT.min(150) {
+            break;
+        }
+        quote.push(ch);
+        if matches!(ch, '.' | '!' | '?') {
+            break;
+        }
+    }
+    let mut quote = quote.trim().to_string();
+    if quote.is_empty() {
+        return hook.trim().to_string();
+    }
+    if quote.chars().count() > 200 {
+        let cut = quote
+            .char_indices()
+            .take_while(|(i, _)| *i < 190)
+            .map(|(i, _)| i)
+            .last()
+            .unwrap_or(0);
+        quote = quote[..cut].trim_end_matches(|c: char| {
+            c.is_whitespace() || matches!(c, ',' | ';' | ':' | '—' | '-')
+        }).to_string();
+        quote.push('…');
+    }
+    quote = quote
+        .trim_start_matches(['«', '"', '—', '-', ' '])
+        .trim_end()
+        .to_string();
+
+    let hook = hook.trim();
+    if hook.is_empty() {
+        return quote;
+    }
+    // Хук может быть началом той же фразы — тогда не дублируем его.
+    let hook_head: String = hook.to_lowercase().chars().take(24).collect();
+    if !hook_head.is_empty() && quote.to_lowercase().starts_with(&hook_head) {
+        return quote;
+    }
+    format!("{hook}\n\n«{quote}»")
+}
+
 /// Режет один активный участок на сегменты не длиннее `max_len`.
 ///
 /// Точка реза — самое тихое окно 0,5 с в диапазоне `[cursor + min_len, cursor + max_len]`.
@@ -775,6 +873,8 @@ fn score_window(
         basis: basis.to_string(),
         hook: None,
         reason: Some(reasons.join(" · ")),
+        description: None,
+        hashtags: Vec::new(),
     })
 }
 
@@ -838,7 +938,11 @@ pub fn enrich_with_cues(mut candidates: Vec<Moment>, cues: &[crate::subs::Cue]) 
         let last_raw = inside.last().map(|c| c.text.trim()).unwrap_or("");
 
         // Короткий заголовок-хук из начала клипа.
-        moment.hook = Some(hook_from_text(first_raw));
+        let hook = hook_from_text(first_raw);
+        moment.hook = Some(hook.clone());
+        // Готовый пост: заголовок + короткая цитата, и хэштеги из самих реплик.
+        moment.description = Some(description_from_text(&hook, &full_text));
+        moment.hashtags = hashtags_from_text(&full_text);
 
         let mut delta: f64 = 0.0;
         let mut factors: Vec<&str> = Vec::new();
@@ -1375,6 +1479,34 @@ mod tests {
     }
 
     #[test]
+    fn hashtags_skip_stopwords_and_take_keywords() {
+        let tags = hashtags_from_text(
+            "деньги деньги бюджет бюджет камера камера камера это просто очень важно",
+        );
+        assert!(tags.contains(&"#shorts".to_string()));
+        assert!(tags.contains(&"#деньги".to_string()), "tags={tags:?}");
+        assert!(tags.contains(&"#бюджет".to_string()), "tags={tags:?}");
+        assert!(tags.contains(&"#камера".to_string()), "tags={tags:?}");
+        assert!(!tags.iter().any(|t| t == "#просто" || t == "#очень"), "tags={tags:?}");
+        assert!(tags.len() <= 7, "слишком много тегов: {tags:?}");
+    }
+
+    #[test]
+    fn description_combines_hook_and_quote_without_duplication() {
+        // Хук — начало той же фразы: цитата не дублирует его.
+        let text = "Почему все молчат? Потому что денег нет, и это главная проблема.";
+        let desc = description_from_text("Почему все молчат", text);
+        assert!(desc.starts_with("Почему все молчат"), "desc={desc}");
+        assert_eq!(desc.matches("Почему все молчат").count(), 1, "дубль хука: {desc}");
+        assert!(desc.chars().count() < 260, "описание слишком длинное: {desc}");
+
+        // Хук — отдельная мысль: добавляем цитату в кавычках.
+        let desc2 = description_from_text("Смотри до конца", "А теперь главное: деньги любят тишину.");
+        assert!(desc2.starts_with("Смотри до конца"), "desc2={desc2}");
+        assert!(desc2.contains('«'), "цитата должна быть в кавычках: {desc2}");
+    }
+
+    #[test]
     fn speech_scoring_boosts_hook_and_penalizes_ads() {
         let base = vec![
             Moment {
@@ -1388,6 +1520,8 @@ mod tests {
                 basis: "audio".into(),
                 hook: None,
                 reason: None,
+                description: None,
+                hashtags: Vec::new(),
             },
             Moment {
                 id: 1,
@@ -1400,6 +1534,8 @@ mod tests {
                 basis: "audio".into(),
                 hook: None,
                 reason: None,
+                description: None,
+                hashtags: Vec::new(),
             },
         ];
         let cues = vec![

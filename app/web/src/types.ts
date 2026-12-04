@@ -48,6 +48,10 @@ export type Moment = {
   hook?: string;
   /** Объяснение, почему момент получил высокий балл. */
   reason?: string;
+  /** Готовое описание для публикации: хук + короткая цитата из речи. */
+  description?: string;
+  /** Хэштеги для публикации (шорт-платформы + ключевые слова). */
+  hashtags?: string[];
 };
 
 export type Analysis = {

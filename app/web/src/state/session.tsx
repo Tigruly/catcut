@@ -505,9 +505,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const applyProject = useCallback(
     (project: SavedProject) => {
       analysisSeqRef.current += 1;
-      const nextShown = project.analysisShown || [];
-      const nextManual = project.manual || [];
-      const nextPool = project.pool || [];
+      /* Проекты, сохранённые до появления постов, получают базовое описание
+         из хука и дефолтные хэштеги — без пустых полей. */
+      const withPost = (list: Moment[]): Moment[] =>
+        list.map(moment => ({
+          ...moment,
+          description: moment.description ?? moment.hook ?? '',
+          hashtags:
+            moment.hashtags && moment.hashtags.length
+              ? moment.hashtags
+              : ['#shorts', '#reels', '#tiktok'],
+        }));
+      const nextShown = withPost(project.analysisShown || []);
+      const nextManual = withPost(project.manual || []);
+      const nextPool = withPost(project.pool || []);
       const savedTranscript: TranscriptState =
         project.transcript?.status === 'running'
           ? { ...project.transcript, status: 'idle', percent: 0, message: '', error: null }
@@ -833,6 +844,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     momentsRef.current = momentsRef.current.map(patch);
   }, []);
 
+  /** Правка поста (описание + хэштеги) для публикации без потери анализа. */
+  const updateMomentPost = useCallback(
+    (id: number, description: string, hashtags: string[]) => {
+      const patch = (m: Moment): Moment =>
+        m.id === id ? { ...m, description, hashtags } : m;
+      setAnalysisShown(prev => prev.map(patch));
+      setPool(prev => prev.map(patch));
+      setManual(prev => prev.map(patch));
+      analysisShownRef.current = analysisShownRef.current.map(patch);
+      poolRef.current = poolRef.current.map(patch);
+      manualRef.current = manualRef.current.map(patch);
+      momentsRef.current = momentsRef.current.map(patch);
+    },
+    []
+  );
+
   const focus = useCallback((id: number) => setFocusId(id), []);
   const setActiveClipId = useCallback((id: number) => setActiveClipIdState(id), []);
 
@@ -1001,6 +1028,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       hookConfig: appCfg.hookConfig,
       patchHookConfig: appCfg.patchHookConfig,
       updateMomentHook,
+      updateMomentPost,
       crop: appCfg.crop,
       patchCrop: appCfg.patchCrop,
       useSpeechSearch: appCfg.useSpeechSearch,
@@ -1109,6 +1137,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       mediaLib.banner,
       appCfg.hookConfig,
       appCfg.patchHookConfig,
+      updateMomentPost,
       updateMomentHook,
       appCfg.crop,
       appCfg.patchCrop,

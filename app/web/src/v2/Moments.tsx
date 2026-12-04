@@ -6,6 +6,8 @@ import {
   Layers,
   Pause,
   Play,
+  Copy,
+  Hash,
   Plus,
   RefreshCw,
   Scissors,
@@ -21,6 +23,24 @@ import type { Moment } from '@/types';
 import { cn } from '@/lib/utils';
 
 type FilterId = 'all' | 'hot' | 'speech' | 'short' | 'manual';
+
+/** Текст поста: описание и хэштеги, готовые к вставке в площадку. */
+function postText(m: Moment): string {
+  const description = (m.description ?? m.hook ?? '').trim();
+  const tags = (m.hashtags ?? []).join(' ').trim();
+  return [description, tags].filter(Boolean).join('\n\n');
+}
+
+async function copyPost(m: Moment): Promise<boolean> {
+  const text = postText(m);
+  if (!text) return false;
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function MomentsStage({
   onCompose,
@@ -461,6 +481,71 @@ export function MomentsInspector({
           />
         </div>
 
+        <div className="sec">
+          <div className="sec-h">
+            <div className="sec-t">Пост для публикации</div>
+            <span className="sec-note">{Math.round((m.description ?? m.hook ?? '').length)} симв.</span>
+          </div>
+          <textarea
+            value={m.description ?? ''}
+            placeholder="Описание: хук + короткая мысль из клипа"
+            onChange={e => s.updateMomentPost(m.id, e.target.value, m.hashtags ?? [])}
+            rows={3}
+            style={{
+              width: '100%',
+              padding: '6px 9px',
+              borderRadius: 7,
+              border: '1px solid #2A303B',
+              background: '#101319',
+              color: 'var(--v2-text)',
+              fontSize: 11.5,
+              resize: 'vertical',
+              fontFamily: 'inherit',
+            }}
+          />
+          <div className="range-top" style={{ marginTop: 8 }}>
+            <span>
+              <Hash size={11} style={{ display: 'inline', verticalAlign: '-1px' }} /> Хэштеги
+            </span>
+            <b>{(m.hashtags ?? []).length}</b>
+          </div>
+          <input
+            type="text"
+            value={(m.hashtags ?? []).join(' ')}
+            placeholder="#shorts #reels #tiktok"
+            onChange={e => {
+              const tags = e.target.value
+                .split(/[\s,]+/)
+                .map(tag => tag.trim())
+                .filter(Boolean)
+                .map(tag => (tag.startsWith('#') ? tag : `#${tag}`));
+              s.updateMomentPost(m.id, m.description ?? m.hook ?? '', tags);
+            }}
+            style={{
+              width: '100%',
+              padding: '6px 9px',
+              borderRadius: 7,
+              border: '1px solid #2A303B',
+              background: '#101319',
+              color: 'var(--v2-text)',
+              fontSize: 11.5,
+            }}
+          />
+          <div className="row" style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+            <button className="btn-accent btn-wide" onClick={() => void copyPost(m)}>
+              <Copy size={13} />
+              Скопировать пост
+            </button>
+            <button
+              className="btn btn-wide"
+              onClick={() => void navigator.clipboard.writeText((m.hashtags ?? []).join(' '))}
+              disabled={!m.hashtags?.length}
+            >
+              Хэштеги
+            </button>
+          </div>
+        </div>
+
         <div className="insp-foot">
           <div className="row" style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
             <button className="btn btn-wide" onClick={() => onEditor(m.id)}>
@@ -586,10 +671,26 @@ function MomentCard({
             {m.reason}
           </div>
         ) : null}
+        {m.description ? (
+          <div className="mdesc" title={`${m.description}\n\n${(m.hashtags ?? []).join(' ')}`}>
+            {m.description}
+          </div>
+        ) : null}
         <div className="mmeta" style={{ color: chosen ? '#7BE3AE' : 'var(--v2-text3)' }}>
           {chosen ? 'в пачке' : 'не в пачке'}
         </div>
       </div>
+      <span
+        className="mcopy"
+        role="button"
+        title="Скопировать описание и хэштеги"
+        onClick={e => {
+          e.stopPropagation();
+          void copyPost(m);
+        }}
+      >
+        <Copy size={12} />
+      </span>
       <span
         className={cn('madd', chosen && 'in')}
         onClick={e => {
