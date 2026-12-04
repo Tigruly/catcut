@@ -152,15 +152,19 @@ pub fn command(program: &Path, limit: ResourceLimit) -> Command {
         ] {
             cmd.env(env_name, &threads);
         }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            // IDLE_PRIORITY_CLASS (0x40) при <= 40 %, иначе BELOW_NORMAL_PRIORITY_CLASS (0x4000).
-            let flags = if limit.percent() <= 40 { 0x0000_0040 } else { 0x0000_4000 };
-            cmd.creation_flags(flags);
-        }
     }
-    hide_console(&mut cmd);
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW (0x0800_0000) + приоритет: IDLE (0x40) при <= 40 %,
+        // иначе BELOW_NORMAL (0x4000). Флаги ставятся одним вызовом, чтобы не затереть друг друга.
+        let mut flags = 0x0800_0000u32;
+        if limit.percent() < MAX_PERCENT {
+            flags |= if limit.percent() <= 40 { 0x0000_0040 } else { 0x0000_4000 };
+        }
+        cmd.creation_flags(flags);
+    }
     cmd
 }
 
