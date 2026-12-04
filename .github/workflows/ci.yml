@@ -9,14 +9,14 @@ on:
 jobs:
   test-macos:
     name: Тесты · macOS
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
       - uses: dtolnay/rust-toolchain@stable
-      - name: Kэш Rust
+      - name: Кэш Rust
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/src-tauri
@@ -40,24 +40,38 @@ jobs:
         with:
           node-version: 20
       - uses: dtolnay/rust-toolchain@stable
-      - name: Kэш Rust
+      - name: Кэш Rust
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/src-tauri
       - name: Ресурсы (ffmpeg, yt-dlp, whisper, модель)
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force app/src-tauri/resources/whisper, app/src-tauri/resources/models | Out-Null
-          Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+
+          # ffmpeg: у BtbN имена ассетов меняются, берём актуальный win64-gpl.zip через API.
+          $headers = @{ "User-Agent" = "catcut-ci" }
+          $rel = Invoke-RestMethod -Headers $headers "https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/latest"
+          $asset = $rel.assets | Where-Object { $_.name -like "*win64-gpl.zip" -and $_.name -notlike "*shared*" } | Select-Object -First 1
+          if (-not $asset) { throw "не нашёл ffmpeg win64-gpl.zip в последнем релизе" }
+          Write-Host "ffmpeg: $($asset.name)"
+          Invoke-WebRequest -Headers $headers $asset.browser_download_url -OutFile ffmpeg.zip
           Expand-Archive ffmpeg.zip ffmpeg
           Get-ChildItem ffmpeg -Recurse -Filter ffmpeg.exe | Select-Object -First 1 | Copy-Item -Destination app/src-tauri/resources/ffmpeg.exe
           Get-ChildItem ffmpeg -Recurse -Filter ffprobe.exe | Select-Object -First 1 | Copy-Item -Destination app/src-tauri/resources/ffprobe.exe
-          Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile app/src-tauri/resources/yt-dlp.exe
-          Invoke-WebRequest "https://github.com/ggml-org/whisper.cpp/releases/latest/download/whisper-bin-x64.zip" -OutFile whisper.zip
-          Expand-Archive whisper.zip whisper
-          Get-ChildItem whisper -Recurse -Include whisper-cli.exe,main.exe | Select-Object -First 1 | Copy-Item -Destination app/src-tauri/resources/whisper/whisper-cli.exe
-          Get-ChildItem whisper -Recurse -Filter *.dll | Copy-Item -Destination app/src-tauri/resources/whisper/
-          Invoke-WebRequest "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin" -OutFile app/src-tauri/resources/models/ggml-small-q5_1.bin
+
+          Invoke-WebRequest -Headers $headers "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile app/src-tauri/resources/yt-dlp.exe
+
+          # whisper.cpp больше не публикует win64-архивы — собираем CLI из исходников.
+          git clone --depth 1 https://github.com/ggml-org/whisper.cpp whisper-src
+          cmake -S whisper-src -B whisper-build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF
+          cmake --build whisper-build --config Release --target whisper-cli -j 4
+          $cli = Get-ChildItem whisper-build -Recurse -Filter whisper-cli.exe | Select-Object -First 1
+          if (-not $cli) { throw "whisper-cli.exe не собрался" }
+          Copy-Item $cli.FullName -Destination app/src-tauri/resources/whisper/whisper-cli.exe
+
+          Invoke-WebRequest -Headers $headers "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin" -OutFile app/src-tauri/resources/models/ggml-small-q5_1.bin
           Get-ChildItem app/src-tauri/resources -Recurse | Select-Object FullName, Length | Format-Table
       - name: Фронтенд
         working-directory: app/web
