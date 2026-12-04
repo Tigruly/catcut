@@ -15,6 +15,7 @@ mod media;
 mod media_server;
 mod platform;
 mod projects;
+mod publish;
 mod resources;
 mod selftest;
 mod subs;
@@ -198,6 +199,11 @@ fn run_app() -> Result<(), String> {
             commands::analyze_face_crop,
             commands::qa_dump,
             commands::report_issue,
+            publish::publish_disconnect,
+            publish::publish_upload,
+            publish::publish_login_poll,
+            publish::publish_login_start,
+            publish::publish_status,
             commands::open_logs,
             commands::projects_list,
             commands::project_save,

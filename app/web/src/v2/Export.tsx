@@ -9,16 +9,18 @@ import {
   Shield,
   Sparkles,
   TriangleAlert,
+  Upload as UploadIcon,
 } from 'lucide-react';
 
 import { CompositionPlayer, type CompositionPlayerHandle } from '@/components/CompositionPlayer';
 import { useAssetUrl } from '@/hooks/useAssetUrl';
 import { calcSecondOffset, resolveClipHook } from '@/lib/export';
 import { findActiveCue, subtitlePreviewStyle } from '@/lib/subtitles';
+import { invoke, isTauri } from '@/lib/tauri';
 import { useSession } from '@/state';
 import { fmtBytes, fmtClock, plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { Format } from '@/types';
+import type { Format, Moment } from '@/types';
 import { HookBadge, LiveCaption } from './V2App';
 
 const PLATFORMS: { id: string; label: string; note: string; format: Format }[] = [
@@ -624,6 +626,7 @@ export function ExportInspector() {
             </div>
           </div>
         ) : null}
+        {postM ? <PublishPanel moment={postM} file={fileFor(postM.id)} /> : null}
         <div className="sec" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           <div className="sec-h">
             <div className="sec-t">Очередь клипов</div>
@@ -753,3 +756,234 @@ export function ExportInspector() {
     </div>
   );
 }
+
+type PublishStatus = { configured: boolean; connected: boolean };
+type DeviceLogin = { userCode: string; verificationUrl: string; expiresIn: number; interval: number };
+
+function PublishPanel({
+  moment,
+  file,
+}: {
+  moment: Moment;
+  file?: { path: string; description?: string };
+}) {
+  const [status, setStatus] = useState<PublishStatus | null>(null);
+  const [setup, setSetup] = useState(false);
+  const [clientId, setClientId] = useState('');
+  const [clientSecret, setClientSecret] = useState('');
+  const [login, setLogin] = useState<DeviceLogin | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploaded, setUploaded] = useState<string | null>(null);
+  const [privacy, setPrivacy] = useState<'unlisted' | 'public' | 'private'>('unlisted');
+
+  const refreshStatus = () => {
+    if (!isTauri()) return;
+    void invoke<PublishStatus>('publish_status')
+      .then(setStatus)
+      .catch(() => setStatus(null));
+  };
+  useEffect(refreshStatus, []);
+
+  /* Опрос Google, пока пользователь подтверждает код в браузере. */
+  useEffect(() => {
+    if (!login) return;
+    const timer = window.setInterval(() => {
+      void invoke<{ status: string; message: string }>('publish_login_poll')
+        .then(res => {
+          if (!res) return;
+          if (res.status === 'connected') {
+            setLogin(null);
+            setSetup(false);
+            setError(null);
+            refreshStatus();
+          }
+        })
+        .catch(e => {
+          setLogin(null);
+          setError(String(e));
+        });
+    }, Math.max(5, login.interval) * 1000);
+    return () => window.clearInterval(timer);
+  }, [login]);
+
+  const startLogin = () => {
+    setBusy(true);
+    setError(null);
+    void invoke<DeviceLogin>('publish_login_start', {
+      clientId,
+      clientSecret,
+    })
+      .then(res => {
+        setLogin(res);
+        setBusy(false);
+      })
+      .catch(e => {
+        setBusy(false);
+        setError(String(e));
+      });
+  };
+
+  const disconnect = () => {
+    void invoke('publish_disconnect').then(refreshStatus).catch(() => undefined);
+  };
+
+  const publish = () => {
+    if (!file) return;
+    setUploading(true);
+    setError(null);
+    setUploaded(null);
+    void invoke<{ url: string }>('publish_upload', {
+      path: file.path,
+      title: moment.hook ?? moment.description ?? '',
+      description: [moment.description ?? '', (moment.hashtags ?? []).join(' ')]
+        .map(part => part.trim())
+        .filter(Boolean)
+        .join('\n\n'),
+      tags: moment.hashtags ?? [],
+      privacy,
+    })
+      .then(res => {
+        setUploading(false);
+        if (res) setUploaded(res.url);
+      })
+      .catch(e => {
+        setUploading(false);
+        setError(String(e));
+      });
+  };
+
+  return (
+    <div className="sec">
+      <div className="sec-h">
+        <div className="sec-t">Публикация</div>
+        <span className="sec-note">
+          {status?.connected ? 'YouTube подключён' : status?.configured ? 'нужен вход' : 'не настроено'}
+        </span>
+      </div>
+
+      {status?.connected ? (
+        <>
+          <div className="sec-sub" style={{ marginBottom: 7 }}>
+            Ролик уйдёт на YouTube с уже готовым описанием и хэштегами. Для TikTok и Reels
+            авто-загрузка недоступна без одобрения площадки — используйте «Скопировать пост».
+          </div>
+          <div className="row" style={{ display: 'flex', gap: 6 }}>
+            <select
+              value={privacy}
+              onChange={e => setPrivacy(e.target.value as typeof privacy)}
+              style={{
+                padding: '8px 9px',
+                borderRadius: 7,
+                border: '1px solid #2A303B',
+                background: '#101319',
+                color: 'var(--v2-text)',
+                fontSize: 11.5,
+              }}
+            >
+              <option value="unlisted">По ссылке</option>
+              <option value="public">Публично</option>
+              <option value="private">Приватно</option>
+            </select>
+            <button
+              className="btn-accent btn-wide"
+              style={{ flex: 1 }}
+              disabled={!file || uploading}
+              title={file ? 'Загрузить готовый MP4 на YouTube' : 'Сначала экспортируйте этот клип'}
+              onClick={publish}
+            >
+              <UploadIcon size={13} />
+              {uploading ? 'Загружаю…' : file ? 'Опубликовать на YouTube' : 'Сначала экспорт'}
+            </button>
+          </div>
+          {uploaded ? (
+            <div className="report-ok" style={{ marginTop: 8 }}>
+              <CheckCircle2 size={12} style={{ color: '#7BE3AE' }} />
+              <span title={uploaded}>{uploaded}</span>
+              <button
+                className="btn sm"
+                style={{ flex: 'none' }}
+                onClick={() => void invoke('open_url', { url: uploaded }).catch(() => undefined)}
+              >
+                Открыть
+              </button>
+            </div>
+          ) : null}
+          <button className="btn sm" style={{ marginTop: 8 }} onClick={disconnect}>
+            Отключить YouTube
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="sec-sub" style={{ marginBottom: 7 }}>
+            Нужен свой OAuth-клиент Google: Console → APIs & Services → Credentials → Create
+            credentials → OAuth client ID → тип <b>TVs and Limited Input devices</b>. Включите
+            YouTube Data API v3. Вставьте client ID и секрет — они останутся на этом Mac.
+          </div>
+          {setup ? (
+            <>
+              <input
+                type="text"
+                value={clientId}
+                placeholder="…apps.googleusercontent.com"
+                onChange={e => setClientId(e.target.value)}
+                style={inputStyle}
+              />
+              <input
+                type="password"
+                value={clientSecret}
+                placeholder="client secret"
+                onChange={e => setClientSecret(e.target.value)}
+                style={{ ...inputStyle, marginTop: 6 }}
+              />
+              <div className="row" style={{ display: 'flex', gap: 6, marginTop: 7 }}>
+                <button className="btn-accent btn-wide" disabled={busy} onClick={startLogin}>
+                  {busy ? 'Запрашиваю код…' : 'Получить код'}
+                </button>
+                <button className="btn btn-wide" onClick={() => setSetup(false)}>
+                  Отмена
+                </button>
+              </div>
+            </>
+          ) : (
+            <button className="btn-accent btn-wide" style={{ width: '100%' }} onClick={() => setSetup(true)}>
+              <UploadIcon size={13} />
+              Подключить YouTube
+            </button>
+          )}
+          {login ? (
+            <div className="cookies" style={{ marginTop: 8, alignItems: 'flex-start' }}>
+              <span>
+                Код <b style={{ letterSpacing: 1.2 }}>{login.userCode}</b> — введите на{' '}
+                <button
+                  className="btn sm"
+                  style={{ flex: 'none' }}
+                  onClick={() => void invoke('open_url', { url: login.verificationUrl }).catch(() => undefined)}
+                >
+                  {login.verificationUrl}
+                </button>
+              </span>
+            </div>
+          ) : null}
+        </>
+      )}
+      {error ? (
+        <div className="note-warn" style={{ marginTop: 8 }}>
+          <TriangleAlert size={12} />
+          <span>{error}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const inputStyle = {
+  width: '100%',
+  padding: '7px 9px',
+  borderRadius: 7,
+  border: '1px solid #2A303B',
+  background: '#101319',
+  color: 'var(--v2-text)',
+  fontSize: 11.5,
+} as const;
