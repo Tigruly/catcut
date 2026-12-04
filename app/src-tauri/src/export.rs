@@ -812,6 +812,7 @@ static BEST_GPU_ENCODER: OnceLock<&'static str> = OnceLock::new();
 /// Одноразовая 1-кадровая проверка, реально ли работает аппаратный энкодер на этой машине.
 pub fn smoke_test_encoder(ffmpeg: &Path, encoder: &str) -> bool {
     let mut cmd = Command::new(ffmpeg);
+    crate::resources::hide_console(&mut cmd);
     cmd.args(["-nostdin", "-hide_banner", "-y", "-v", "error"]);
     if encoder == "h264_vulkan" {
         cmd.args(["-init_hw_device", "vulkan=vk:0", "-filter_hw_device", "vk"]);
@@ -840,7 +841,9 @@ pub fn probe_best_gpu_encoder(ffmpeg: &Path) -> &'static str {
         if !cfg!(target_os = "windows") {
             return "libx264";
         }
-        let available = Command::new(ffmpeg)
+        let mut probe = Command::new(ffmpeg);
+        crate::resources::hide_console(&mut probe);
+        let available = probe
             .args(["-hide_banner", "-encoders"])
             .output()
             .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
@@ -857,7 +860,9 @@ pub fn probe_best_gpu_encoder(ffmpeg: &Path) -> &'static str {
 
 /// Список ID энкодеров (в формате UI), реально доступных на этой машине.
 pub fn detect_available_encoders(ffmpeg: &Path) -> Vec<String> {
-    let available = Command::new(ffmpeg)
+    let mut probe = Command::new(ffmpeg);
+    crate::resources::hide_console(&mut probe);
+    let available = probe
         .args(["-hide_banner", "-encoders"])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())

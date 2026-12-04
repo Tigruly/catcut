@@ -1474,7 +1474,9 @@ pub async fn preview_frame(path: String, time: f64) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let tc = Toolchain::discover()?;
         let clean = crate::media_server::normalize_fs_path(&path);
-        let output = std::process::Command::new(&tc.ffmpeg)
+        let mut frame_cmd = std::process::Command::new(&tc.ffmpeg);
+        crate::resources::hide_console(&mut frame_cmd);
+        let output = frame_cmd
             .args([
                 "-nostdin", "-loglevel", "error",
                 "-ss", &format!("{:.3}", time.max(0.0)), "-i",

@@ -12,7 +12,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::Manager;
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
@@ -155,7 +155,7 @@ pub fn snapshot() -> Vec<String> {
 pub struct ReportResult {
     pub folder: String,
     pub files: Vec<String>,
-    pub logLines: usize,
+    pub log_lines: usize,
 }
 
 /// Собирает папку с отчётом: текст пользователя, лог и информация о системе.
@@ -200,7 +200,7 @@ pub fn report(app: &tauri::AppHandle, description: &str) -> Result<ReportResult,
     Ok(ReportResult {
         folder: dir.to_string_lossy().into_owned(),
         files: vec!["report.txt".into(), "logs.txt".into(), "system.txt".into()],
-        logLines: lines.len(),
+        log_lines: lines.len(),
     })
 }
 

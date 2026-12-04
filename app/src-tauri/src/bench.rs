@@ -20,7 +20,9 @@ pub struct BenchResult {
 }
 
 fn list_encoders(ffmpeg: &PathBuf) -> Result<String, String> {
-    let output = Command::new(ffmpeg)
+    let mut cmd = Command::new(ffmpeg);
+    crate::resources::hide_console(&mut cmd);
+    let output = cmd
         .args(["-hide_banner", "-encoders"])
         .output()
         .map_err(|e| format!("ffmpeg не запустился: {e}"))?;

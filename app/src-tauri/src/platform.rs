@@ -25,10 +25,13 @@ pub fn open_url(url: &str) -> Result<(), String> {
         return Err("разрешены только http/https ссылки".to_string());
     }
     #[cfg(target_os = "windows")]
-    let status = Command::new("cmd")
-        .args(["/C", "start", "", trimmed])
-        .status()
-        .map_err(|e| format!("не удалось открыть ссылку {trimmed}: {e}"))?;
+    let status = {
+        let mut cmd = Command::new("cmd");
+        crate::resources::hide_console(&mut cmd);
+        cmd.args(["/C", "start", "", trimmed])
+            .status()
+            .map_err(|e| format!("не удалось открыть ссылку {trimmed}: {e}"))?
+    };
 
     #[cfg(not(target_os = "windows"))]
     let status = {

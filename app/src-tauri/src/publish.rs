@@ -112,7 +112,6 @@ fn save_config(path: &Path, config: &PublishConfig) -> Result<(), String> {
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
     let mut file = options.open(path).map_err(|e| e.to_string())?;
@@ -504,6 +503,7 @@ mod tests {
     }
 }
 
+#[cfg(test)]
 impl PublishConfig {
     fn configured(&self) -> bool {
         !self.client_id.trim().is_empty()

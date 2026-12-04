@@ -24,7 +24,9 @@ pub struct MediaInfo {
 pub fn probe(tc: &Toolchain, path: &Path) -> Result<MediaInfo, String> {
     crate::ffmpeg::ensure_file(path)?;
 
-    let output = Command::new(&tc.ffprobe)
+    let mut probe_cmd = Command::new(&tc.ffprobe);
+    crate::resources::hide_console(&mut probe_cmd);
+    let output = probe_cmd
         .args([
             "-v",
             "error",

@@ -108,6 +108,25 @@ fn nice_path() -> Option<PathBuf> {
 
 /// Готовая команда с понижением приоритета (`nice` на macOS/Linux, `BELOW_NORMAL`/`IDLE` на Windows)
 /// и жёстким лимитом пулов потоков (`OMP/MKL/OPENBLAS/VECLIB/ORT`), если ползунок ниже 100 %.
+
+/// На Windows дочерние процессы (ffmpeg, yt-dlp, whisper) запускаются без
+/// консольного окна: иначе при каждом действии поверх приложения появляются
+/// чёрные терминалы, которые нельзя закрыть.
+pub fn hide_console(cmd: &mut std::process::Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        // Не затираем приоритетный класс (IDLE/BELOW_NORMAL), выставленный выше.
+        let flags = cmd.get_creation_flags();
+        cmd.creation_flags(flags | CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cmd;
+    }
+}
+
 pub fn command(program: &Path, limit: ResourceLimit) -> Command {
     let mut cmd = if let (Some(nice), level) = (nice_path(), limit.nice_level()) {
         if level > 0 {
@@ -141,8 +160,10 @@ pub fn command(program: &Path, limit: ResourceLimit) -> Command {
             cmd.creation_flags(flags);
         }
     }
+    hide_console(&mut cmd);
     cmd
 }
+
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
 #[serde(rename_all = "camelCase")]

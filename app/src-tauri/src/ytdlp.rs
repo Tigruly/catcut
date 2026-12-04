@@ -264,6 +264,17 @@ pub fn classify_error(stderr: &str) -> String {
     if lower.contains("http error 403") || lower.contains("403: forbidden") {
         return "Площадка вернула 403 Forbidden: нужен вход или файл cookies.".to_string();
     }
+    if lower.contains("getaddrinfo failed")
+        || lower.contains("failed to resolve")
+        || lower.contains("name or service not known")
+        || lower.contains("temporary failure in name resolution")
+        || lower.contains("nodename nor servname")
+    {
+        return "Не удаётся подключиться к площадке: не разрешается домен. Проверьте интернет, VPN или прокси и повторите.".to_string();
+    }
+    if lower.contains("timed out") || lower.contains("connection refused") {
+        return "Площадка не отвечает: проверьте интернет, VPN или прокси и повторите.".to_string();
+    }
     if lower.contains("http error 429") {
         return "Площадка ограничила запросы (429). Подождите и повторите.".to_string();
     }
