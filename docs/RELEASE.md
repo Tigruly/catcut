@@ -1,10 +1,16 @@
-# CatCut 1.0.3 — macOS universal + Windows x64
+# CatCut 1.0.4 — macOS universal + Windows x64
 
 ## Файлы
-- `CatCut-1.0.3-macos-universal.dmg` — macOS: открыть, перетащить в Applications.
-- `CatCut-1.0.3-macos-universal.zip` — macOS архивом.
-- `CatCut_1.0.3_x64-setup.exe` — Windows 10/11 x64: запустить, SmartScreen → «Выполнить в любом случае».
+- `CatCut-1.0.4-macos-universal.dmg` — macOS: открыть, перетащить в Applications.
+- `CatCut-1.0.4-macos-universal.zip` — macOS архивом.
+- `CatCut_1.0.4_x64-setup.exe` — Windows 10/11 x64: запустить, SmartScreen → «Выполнить в любом случае».
 - `SHA256SUMS.txt` — контрольные суммы.
+
+## Отчёт об ошибке в Telegram
+1. Создайте бота у @BotFather и скопируйте токен.
+2. В приложении: **⌘⇧R → Telegram → вставьте токен → «Подключить»**.
+3. Получатель (@tigruly11) один раз пишет боту `/start`, после чего нажмите
+   **«Отправить отчёт»** — уйдут описание, `logs.txt` и `report.txt`.
 
 Проверка: `shasum -a 256 -c SHA256SUMS.txt`
 
