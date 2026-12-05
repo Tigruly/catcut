@@ -1,5 +1,23 @@
 //! Платформенные мелочи: открыть папку в Finder/Explorer.
 
+/// Windows-консоль по умолчанию живёт в OEM-кодировке: русский текст
+/// `--diagnostics` и `--selftest` превращался в «кракозябры». Переключаем
+/// консоль на UTF-8 до первого вывода.
+pub fn init_console() {
+    #[cfg(target_os = "windows")]
+    {
+        extern "system" {
+            fn SetConsoleOutputCP(code_page: u32) -> i32;
+            fn SetConsoleCP(code_page: u32) -> i32;
+        }
+        const CP_UTF8: u32 = 65001;
+        unsafe {
+            SetConsoleOutputCP(CP_UTF8);
+            SetConsoleCP(CP_UTF8);
+        }
+    }
+}
+
 use std::path::Path;
 use std::process::Command;
 

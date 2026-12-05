@@ -74,12 +74,20 @@ jobs:
       - name: Диагностика Windows
         shell: pwsh
         run: |
-          $diag = & "app/src-tauri/target/release/catcut.exe" --diagnostics
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          $OutputEncoding = [System.Text.Encoding]::UTF8
+          $exe = "app/src-tauri/target/release/catcut.exe"
+          $diag = & $exe --diagnostics
           $diag | Out-File -Encoding utf8 diag.txt
           $diag | Select-Object -First 12
-          if (-not ($diag -match "приложение: CatCut")) { throw "нет строки приложения в диагностике" }
+          if (-not ($diag -match "CatCut 1.0.6")) { throw "в диагностике нет версии" }
           if (-not ($diag -match "CPU:")) { throw "нет CPU в диагностике" }
           if (-not ($diag -match "GPU:")) { throw "нет GPU в диагностике" }
+          # Закрытый пайп не должен ронять CLI (Windows-специфичная паника).
+          $head = & $exe --diagnostics | Select-Object -First 3
+          if ($LASTEXITCODE -ne 0) { throw "CLI падает при закрытом пайпе: $LASTEXITCODE" }
+          "head ok: $($head.Count) строк"
+          $head | Out-File -Encoding utf8 diag-head.txt
       - name: Субтитры и Whisper (Windows)
         shell: pwsh
         run: |
@@ -143,6 +151,7 @@ jobs:
             smoke.log
             subs.log
             diag.txt
+            diag-head.txt
             installed-diag.txt
             installed-smoke.log
           if-no-files-found: error

@@ -65,6 +65,7 @@ fn cleanup_temp() {
 }
 
 fn main() {
+    platform::init_console();
     cleanup_temp();
     let args: Vec<String> = std::env::args().skip(1).collect();
 
@@ -78,12 +79,51 @@ fn main() {
                 || arg == "--diagnostics"
         })
     {
-        std::process::exit(selftest::run(&args));
+        std::process::exit(run_cli(&args));
     }
 
     if let Err(err) = run_app() {
         eprintln!("CatCut не запустился: {err}");
         std::process::exit(1);
+    }
+}
+
+/// Запускает CLI-режим и гасит панику «failed printing to stdout», когда
+/// вывод закрыли раньше времени (`catcut --selftest | head` в PowerShell).
+/// На Windows Rust паникует на закрытом пайпе, в отличие от Unix.
+fn run_cli(args: &[String]) -> i32 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| selftest::run(args)));
+    match result {
+        Ok(code) => code,
+        Err(payload) => {
+            let message = payload
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| payload.downcast_ref::<&str>().map(|text| (*text).to_string()))
+                .unwrap_or_default();
+            if is_broken_pipe(&message) {
+                0
+            } else {
+                std::panic::resume_unwind(payload)
+            }
+        }
+    }
+}
+
+fn is_broken_pipe(message: &str) -> bool {
+    message.contains("failed printing to stdout") || message.contains("pipe is being closed")
+}
+
+#[cfg(test)]
+mod cli_tests {
+    use super::is_broken_pipe;
+
+    #[test]
+    fn broken_pipe_is_not_a_crash() {
+        assert!(is_broken_pipe(
+            "failed printing to stdout: The pipe is being closed. (os error 232)"
+        ));
+        assert!(!is_broken_pipe("attempt to subtract with overflow"));
     }
 }
 
