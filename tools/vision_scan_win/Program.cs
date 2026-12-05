@@ -40,7 +40,13 @@ foreach (var path in files)
         var file = await StorageFile.GetFileFromPathAsync(full);
         using IRandomAccessStream stream = await file.OpenAsync(FileAccessMode.Read);
         var decoder = await BitmapDecoder.CreateAsync(stream);
-        using var bitmap = await decoder.GetSoftwareBitmapAsync(
+        using var decoded = await decoder.GetSoftwareBitmapAsync(
+            BitmapPixelFormat.Bgra8,
+            BitmapAlphaMode.Ignore
+        );
+        /* JPEG-декодер не умеет сразу Gray8 — конвертируем сами. */
+        using var bitmap = SoftwareBitmap.Convert(
+            decoded,
             BitmapPixelFormat.Gray8,
             BitmapAlphaMode.Ignore
         );
