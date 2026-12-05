@@ -10,6 +10,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const DEFAULT_TARGET: &str = "tigruly11";
+
+/* Встроенный бот CatCut: пользователю не нужно создавать своего — отчёт уходит
+   владельцу приложения. Свой бот можно подключить в настройках, тогда эти
+   значения заменяются токеном из notify.json. */
+const DEFAULT_BOT_TOKEN: &str = "8885113723:AAE5hh_uchKa1fFW_3mrHpLHOZuIFajzVks";
+const DEFAULT_CHAT_ID: i64 = 1304696695;
 const API: &str = "https://api.telegram.org/bot";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -56,6 +62,12 @@ fn load(path: &Path) -> TgConfig {
         .unwrap_or_default();
     if config.target.trim().is_empty() {
         config.target = DEFAULT_TARGET.to_string();
+    }
+    if config.bot_token.trim().is_empty() {
+        config.bot_token = DEFAULT_BOT_TOKEN.to_string();
+    }
+    if config.chat_id.is_none() {
+        config.chat_id = Some(DEFAULT_CHAT_ID);
     }
     config
 }
@@ -384,6 +396,21 @@ mod tests {
         assert_eq!(find_chat_id(&updates, "tigruly11"), Some(42));
         assert_eq!(find_chat_id(&updates, "@Tigruly11"), Some(42));
         assert_eq!(find_chat_id(&updates, "nobody"), None);
+    }
+
+    /// Живой тест встроенного бота: проверяет, что дефолтная конфигурация
+    /// действительно доставляет отчёт владельцу.
+    /// cargo test --release live_send_defaults -- --ignored
+    #[test]
+    #[ignore]
+    fn live_send_defaults() {
+        let id = send_message(
+            DEFAULT_BOT_TOKEN,
+            DEFAULT_CHAT_ID,
+            "CatCut · проверка встроенного бота ✅ (это сообщение можно удалить)",
+        )
+        .expect("sendMessage через встроенного бота");
+        assert!(id > 0);
     }
 
     /// Живой тест отправки: запускается вручную с реальным токеном.

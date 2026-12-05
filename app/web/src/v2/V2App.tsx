@@ -2673,7 +2673,7 @@ export function V2App() {
                     title="Скопировать описание для письма или чата"
                     onClick={() =>
                       void navigator.clipboard.writeText(
-                        `CatCut 1.0.4 · report\n\n${reportText.trim()}\n\nЛоги: ${reportPath}/logs.txt`
+                        `CatCut 1.0.5 · report\n\n${reportText.trim()}\n\nЛоги: ${reportPath}/logs.txt`
                       )
                     }
                   >
@@ -2687,7 +2687,7 @@ export function V2App() {
                       const title = encodeURIComponent('Отчёт об ошибке CatCut');
                       const body = encodeURIComponent(
                         `**Что не работает**\n\n${reportText.trim() || '(описание не указано)'}\n\n` +
-                          `**Система**\n\n- CatCut 1.0.4\n- логи: приложу файл из папки отчёта\n`
+                          `**Система**\n\n- CatCut 1.0.5\n- логи: приложу файл из папки отчёта\n`
                       );
                       const url = `https://github.com/Tigruly/catcut/issues/new?title=${title}&body=${body}`;
                       if (isTauri()) void invoke('open_url', { url }).catch(() => undefined);
@@ -2704,6 +2704,10 @@ export function V2App() {
                   <span className="sec-note">{tgStatus?.target ?? '@tigruly11'}</span>
                 </div>
                 {tgStatus?.configured ? (
+                  <>
+                  <div className="sec-sub" style={{ marginBottom: 2 }}>
+                    Отчёт уйдёт владельцу CatCut через бота @Sutyifbot — настраивать ничего не нужно.
+                  </div>
                   <div className="row" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <button
                       className="btn-accent"
@@ -2757,6 +2761,7 @@ export function V2App() {
                       Проверить связь
                     </button>
                   </div>
+                  </>
                 ) : (
                   <>
                     <div className="sec-sub" style={{ marginBottom: 6 }}>
