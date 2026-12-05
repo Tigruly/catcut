@@ -7,64 +7,20 @@ jobs:
   probe:
     runs-on: windows-latest
     steps:
-      - name: Экран и смена разрешения
+      - name: Голоса и TTS
         shell: pwsh
         run: |
-          Add-Type -AssemblyName System.Windows.Forms
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          "screen before: $($b.Width)x$($b.Height)"
-          Add-Type @"
-          using System;
-          using System.Runtime.InteropServices;
-          public class Display {
-            [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Ansi)]
-            public struct DEVMODE {
-              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string dmDeviceName;
-              public short dmSpecVersion; public short dmDriverVersion; public short dmSize; public short dmDriverExtra;
-              public int dmFields; public int dmPositionX; public int dmPositionY; public int dmDisplayOrientation; public int dmDisplayFixedOutput;
-              public short dmColor; public short dmDuplex; public short dmYResolution; public short dmTTOption; public short dmCollate;
-              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string dmFormName;
-              public short dmLogPixels; public int dmBitsPerPel; public int dmPelsWidth; public int dmPelsHeight;
-              public int dmDisplayFlags; public int dmDisplayFrequency;
-              public int dmICMMethod; public int dmICMIntent; public int dmMediaType; public int dmDitherType;
-              public int dmReserved1; public int dmReserved2; public int dmPanningWidth; public int dmPanningHeight;
-            }
-            [DllImport("user32.dll")] public static extern int ChangeDisplaySettings(ref DEVMODE devMode, int flags);
+          Add-Type -AssemblyName System.Speech
+          $sp = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $voices = $sp.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name }
+          "voices: $($voices -join ', ')"
+          try {
+            $sp.SetOutputToWaveFile("$env:TEMP\probe-speech.wav")
+            $sp.Speak("This is a CatCut subtitle test. We are checking the Windows build today.")
+            $sp.Dispose()
+            $f = Get-Item "$env:TEMP\probe-speech.wav"
+            "tts ok: $($f.Length) bytes"
+          } catch {
+            "tts failed: $($_.Exception.Message)"
           }
-          "@
-          foreach ($size in @(@(1920,1080), @(1600,900), @(1280,1024))) {
-            $dm = New-Object Display+DEVMODE
-            $dm.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf($dm)
-            $dm.dmPelsWidth = $size[0]; $dm.dmPelsHeight = $size[1]
-            $dm.dmFields = 0x80000 -bor 0x100000
-            $r = [Display]::ChangeDisplaySettings([ref]$dm, 0)
-            "try $($size[0])x$($size[1]) -> $r"
-            Start-Sleep -Milliseconds 500
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            if ($b.Width -ge 1280) { break }
-          }
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          "screen after: $($b.Width)x$($b.Height)"
           exit 0
-      - name: Notepad и скриншот
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-          $p = Start-Process notepad -PassThru
-          Start-Sleep -Seconds 3
-          $ws = New-Object -ComObject WScript.Shell
-          $ws.AppActivate($p.Id) | Out-Null
-          Start-Sleep -Seconds 2
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("$PWD\probe.png")
-          "notepad alive: $(-not $p.HasExited)"
-          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-          exit 0
-      - uses: actions/upload-artifact@v4
-        with:
-          name: probe-screenshot
-          path: probe.png
-          if-no-files-found: error
