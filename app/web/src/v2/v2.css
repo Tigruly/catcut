@@ -4877,26 +4877,412 @@
   font-weight: 600;
 }
 
-/* Telegram-отправка в отчёте */
-.v2 .tg-box {
-  border: 1px solid #232b36;
+/* ---------- форма отчёта об ошибке ---------- */
+.v2 .err-report {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.v2 .err-hero {
+  display: flex;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.09), rgba(34, 211, 238, 0.02));
+  border: 1px solid rgba(34, 211, 238, 0.18);
+}
+.v2 .err-hero-icon {
+  width: 34px;
+  height: 34px;
   border-radius: 10px;
-  padding: 9px 10px;
-  background: #0d1117;
+  display: grid;
+  place-items: center;
+  background: rgba(34, 211, 238, 0.13);
+  border: 1px solid rgba(34, 211, 238, 0.22);
+  color: #67e8f9;
+  flex: none;
+}
+.v2 .err-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--v2-text);
+  margin-bottom: 3px;
+}
+.v2 .err-sub {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--v2-text3);
+}
+.v2 .err-sub b {
+  color: #9fe8ff;
+  font-weight: 600;
+}
+.v2 .err-text {
+  min-height: 76px;
+}
+.v2 .err-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.v2 .err-actions .btn,
+.v2 .err-actions .btn-accent {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-height: 32px;
+}
+.v2 .err-status {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 10.5px;
+  line-height: 1.45;
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+.v2 .err-status.ok {
+  color: #7be3ae;
+  background: rgba(55, 190, 120, 0.08);
+  border: 1px solid rgba(55, 190, 120, 0.22);
+}
+.v2 .err-status.bad {
+  color: #ffb4a8;
+  background: rgba(220, 80, 60, 0.08);
+  border: 1px solid rgba(220, 80, 60, 0.24);
+}
+.v2 .err-link {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: #9fe8ff;
+  font-size: 10px;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: inherit;
+}
+.v2 .err-link:hover {
+  text-decoration: underline;
+}
+.v2 .err-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.v2 .err-hints span {
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+  color: var(--v2-text3);
+  border: 1px solid #24303d;
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: #131a23;
+}
+.v2 .err-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@keyframes catcut-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.v2 .spin {
+  animation: catcut-spin 1s linear infinite;
+}
+
+/* ---------- пост: шапка клипа ---------- */
+.v2 .post-panel {
+  display: flex;
+  flex-direction: column;
+}
+.v2 .post-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  border: 1px solid #222b37;
+  background: linear-gradient(140deg, #151c26, #11161d);
+}
+.v2 .post-head-thumb {
+  width: 34px;
+  height: 46px;
+  border-radius: 6px;
+  overflow: hidden;
+  flex: none;
+  border: 1px solid #2c3745;
+  background: #0d1218;
+  display: grid;
+  place-items: center;
+}
+.v2 .post-head-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+}
+.v2 .post-head-info {
+  min-width: 0;
+  flex: 1;
+}
+.v2 .post-head-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--v2-text3);
+}
+.v2 .post-head-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #3a4553;
+}
+.v2 .post-head-hook {
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--v2-text);
+  line-height: 1.35;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.v2 .post-head-nav {
+  display: flex;
+  gap: 3px;
+  flex: none;
+}
+.v2 .post-head-nav .iconbtn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ---------- модалка «Посты пачки» ---------- */
+.v2 .posts-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(3, 5, 8, 0.74);
+  backdrop-filter: blur(7px);
+  display: grid;
+  place-items: center;
+  z-index: 110;
+}
+.v2 .posts-modal {
+  width: min(760px, calc(100vw - 40px));
+  max-height: min(86vh, 900px);
+  background: #11151c;
+  border: 1px solid #2a303b;
+  border-radius: 16px;
+  padding: 16px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 34px 90px rgba(0, 0, 0, 0.62);
+}
+.v2 .posts-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  justify-content: space-between;
+}
+.v2 .posts-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14.5px;
+  font-weight: 680;
+  color: var(--v2-text);
+}
+.v2 .posts-title svg {
+  color: #67e8f9;
+}
+.v2 .posts-sub {
+  margin-top: 4px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--v2-text3);
+  max-width: 560px;
+}
+.v2 .posts-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 9px;
+  border-bottom: 1px solid #1f2732;
+}
+.v2 .posts-bar-actions {
+  display: flex;
+  gap: 5px;
+}
+.v2 .posts-notice {
+  font-size: 10.5px;
+  color: #9fe8ff;
+  background: rgba(34, 211, 238, 0.07);
+  border: 1px solid rgba(34, 211, 238, 0.18);
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+.v2 .posts-list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 4px;
+}
+.v2 .post-card {
+  flex: none;
+  border: 1px solid #212a36;
+  border-radius: 10px;
+  background: #0f141b;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+.v2 .post-card.open {
+  border-color: #2b3a4a;
+  background: #10161e;
+}
+.v2 .post-card-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 9px;
+  background: transparent;
+  border: 0;
+  color: var(--v2-text);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+}
+.v2 .post-card-head:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+.v2 .post-num {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #67e8f9;
+  background: rgba(34, 211, 238, 0.1);
+  border-radius: 5px;
+  padding: 2px 5px;
+  flex: none;
+}
+.v2 .post-card-hook {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.v2 .post-card-meta {
+  font-size: 9.5px;
+  color: var(--v2-text3);
+  white-space: nowrap;
+  flex: none;
+}
+.v2 .post-card-copy {
+  color: var(--v2-text3);
+  display: inline-flex;
+  flex: none;
+}
+.v2 .post-card-copy.ok {
+  color: #7be3ae;
+}
+.v2 .post-card-body {
+  padding: 0 9px 9px;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.v2 .tg-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.v2 .post-card-body .post-caption {
   font-size: 11px;
-  color: var(--v2-text2);
-  font-weight: 650;
 }
-.v2 .tg-msg {
-  font-size: 10.5px;
-  color: #9fe8ff;
-  word-break: break-word;
+.v2 .post-card-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 9.5px;
+  color: var(--v2-text3);
+}
+.v2 .post-card-count .over {
+  color: #ff9c8a;
+}
+.v2 .post-card-tools {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.v2 .posts-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #1f2732;
+  padding-top: 9px;
+}
+
+/* ---------- миниатюры в очереди ---------- */
+.v2 .exp-thumb {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+}
+.v2 .exp-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+  display: block;
+}
+.v2 .exp-thumb-empty {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--v2-text3);
+  background: linear-gradient(150deg, #2a3140, #171b22);
+}
+.v2 .exp-thumb-done {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(20, 80, 55, 0.9);
+  color: #7be3ae;
+  display: grid;
+  place-items: center;
+}
+
+/* ---------- ленивая загрузка экранов ---------- */
+.v2 .view-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--v2-text3);
+}
+.v2 .view-loading-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(103, 232, 249, 0.25);
+  border-top-color: #67e8f9;
+  animation: catcut-spin 0.8s linear infinite;
 }

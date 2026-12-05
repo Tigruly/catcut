@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Cat,
-  Check,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
@@ -29,13 +28,37 @@ import {
 import './v2.css';
 import { CompositionPlayer, type CompositionPlayerHandle } from '@/components/CompositionPlayer';
 import { useAssetUrl } from '@/hooks/useAssetUrl';
-import { MomentsInspector, MomentsStage } from './Moments';
-import { EditorView } from './Editor';
-import { SettingsInspector, SettingsStage } from './Settings';
-import { ExportInspector, ExportStage } from './Export';
+/* Экраны грузятся отдельными чанками: стартовый JS меньше, первый кадр
+   появляется раньше, а скрытые экраны не парсятся до первого открытия. */
+const MomentsStage = lazy(() =>
+  import('./Moments').then(m => ({ default: m.MomentsStage }))
+);
+const MomentsInspector = lazy(() =>
+  import('./Moments').then(m => ({ default: m.MomentsInspector }))
+);
+const EditorView = lazy(() => import('./Editor').then(m => ({ default: m.EditorView })));
+const SettingsStage = lazy(() =>
+  import('./Settings').then(m => ({ default: m.SettingsStage }))
+);
+const SettingsInspector = lazy(() =>
+  import('./Settings').then(m => ({ default: m.SettingsInspector }))
+);
+import { ErrorReport } from './ErrorReport';
+const ExportStage = lazy(() => import('./Export').then(m => ({ default: m.ExportStage })));
+const ExportInspector = lazy(() =>
+  import('./Export').then(m => ({ default: m.ExportInspector }))
+);
 import { HardwareHud, MachineBar } from './MachineStats';
-import { ProjectsInspector, ProjectsStage } from './Projects';
-import { SourceInspector, SourceStage } from './Source';
+const ProjectsStage = lazy(() =>
+  import('./Projects').then(m => ({ default: m.ProjectsStage }))
+);
+const ProjectsInspector = lazy(() =>
+  import('./Projects').then(m => ({ default: m.ProjectsInspector }))
+);
+const SourceStage = lazy(() => import('./Source').then(m => ({ default: m.SourceStage })));
+const SourceInspector = lazy(() =>
+  import('./Source').then(m => ({ default: m.SourceInspector }))
+);
 import { useMomentFrame } from './useMomentFrame';
 import { TAG_LABELS, TAG_ORDER } from '@/lib/secondLibrary';
 import { calcSecondOffset, resolveClipHook, wrapHookLines } from '@/lib/export';
@@ -111,6 +134,14 @@ export function V2App() {
     }
     return s.source ? 'composition' : 'source';
   });
+
+  /* Тяжёлые экраны монтируем при первом визите: при старте в памяти только
+     текущий экран, а не все сразу (иначе WKWebView держит десятки карточек,
+     плееров и таймлайнов, которые пользователь ещё не открывал). */
+  const [mountedViews, setMountedViews] = useState<Set<ViewId>>(() => new Set([view]));
+  useEffect(() => {
+    setMountedViews(prev => (prev.has(view) ? prev : new Set(prev).add(view)));
+  }, [view]);
 
   /* Горячие клавиши: быстрый переход по шагам и экспорт без мыши. */
   useEffect(() => {
@@ -213,24 +244,11 @@ export function V2App() {
 
   const [liveJob, setLiveJob] = useState<JobSnapshot | null>(null);
   const [auxJob, setAuxJob] = useState<AuxSnapshot | null>(null);
-  const [showReport, setShowReport] = useState(false);
-  const [reportText, setReportText] = useState('');
-  const [reportBusy, setReportBusy] = useState(false);
-  const [reportPath, setReportPath] = useState<string | null>(null);
-  const [tgStatus, setTgStatus] = useState<{ configured: boolean; chatFound: boolean; target: string } | null>(null);
-  const [tgToken, setTgToken] = useState('');
-  const [tgBusy, setTgBusy] = useState(false);
-  const [tgMessage, setTgMessage] = useState<string | null>(null);
+  const [showReport, setShowReport] = useState(
+    () => new URLSearchParams(window.location.search).get('modal') === 'report'
+  );
   useEffect(() => onJob(job => setLiveJob(job)), []);
   useEffect(() => onAux(aux => setAuxJob(aux)), []);
-
-  /* Статус Telegram подтягиваем при открытии окна отчёта. */
-  useEffect(() => {
-    if (!showReport || !isTauri()) return;
-    void invoke<{ configured: boolean; chatFound: boolean; target: string }>('telegram_status')
-      .then(res => setTgStatus(res))
-      .catch(() => setTgStatus(null));
-  }, [showReport]);
 
   const runningJob = liveJob && !liveJob.done ? liveJob : null;
   const runningAux = auxJob && auxJob.active ? auxJob : null;
@@ -719,6 +737,14 @@ export function V2App() {
         ) : null}
 
         <div className="workspace">
+          <Suspense
+            fallback={
+              <div className="view-loading">
+                <span className="view-loading-dot" />
+                Загружаю экран…
+              </div>
+            }
+          >
           {/* ---------- левый рельс ---------- */}
           <aside className="rail">
             <div className="rail-top">
@@ -2534,297 +2560,132 @@ export function V2App() {
             </div>
           </aside>
 
+          {mountedViews.has('moments') ? (
+            <>
           {/* ---------- экран Моменты ---------- */}
-          <main className="stage" style={{ display: view === 'moments' ? 'flex' : 'none' }}>
-            <MomentsStage
+            <main className="stage" style={{ display: view === 'moments' ? 'flex' : 'none' }}>
+              <MomentsStage
+                onCompose={id => {
+                  s.setActiveClipId(id);
+                  setView('composition');
+                  setTab('comp');
+                }}
+                onEditor={() => setView('editor')}
+              />
+            </main>
+            <aside className="inspector" style={{ display: view === 'moments' ? 'flex' : 'none' }}>
+              <MomentsInspector
+                active={view === 'moments'}
+                onCompose={id => {
+                  s.setActiveClipId(id);
+                  setView('composition');
+                  setTab('comp');
+                }}
+                onEditor={id => {
+                  s.focus(id);
+                  setView('editor');
+                }}
+                onExport={() => setView('export')}
+              />
+            </aside>
+  
+              </>
+          ) : null}
+          {mountedViews.has('editor') ? (
+            <>
+          {/* ---------- экран Свободный редактор ---------- */}
+            <EditorView
+              active={view === 'editor'}
               onCompose={id => {
                 s.setActiveClipId(id);
                 setView('composition');
                 setTab('comp');
-              }}
-              onEditor={() => setView('editor')}
-            />
-          </main>
-          <aside className="inspector" style={{ display: view === 'moments' ? 'flex' : 'none' }}>
-            <MomentsInspector
-              active={view === 'moments'}
-              onCompose={id => {
-                s.setActiveClipId(id);
-                setView('composition');
-                setTab('comp');
-              }}
-              onEditor={id => {
-                s.focus(id);
-                setView('editor');
               }}
               onExport={() => setView('export')}
             />
-          </aside>
-
-          {/* ---------- экран Свободный редактор ---------- */}
-          <EditorView
-            active={view === 'editor'}
-            onCompose={id => {
-              s.setActiveClipId(id);
-              setView('composition');
-              setTab('comp');
-            }}
-            onExport={() => setView('export')}
-          />
-
+  
+              </>
+          ) : null}
+          {mountedViews.has('settings') ? (
+            <>
           {/* ---------- экран Настройки ---------- */}
-          <main className="stage" style={{ display: view === 'settings' ? 'flex' : 'none' }}>
-            <SettingsStage />
-          </main>
-          <aside className="inspector" style={{ display: view === 'settings' ? 'flex' : 'none' }}>
-            <SettingsInspector />
-          </aside>
-
+            <main className="stage" style={{ display: view === 'settings' ? 'flex' : 'none' }}>
+              <SettingsStage />
+            </main>
+            <aside className="inspector" style={{ display: view === 'settings' ? 'flex' : 'none' }}>
+              <SettingsInspector />
+            </aside>
+  
+              </>
+          ) : null}
+          {mountedViews.has('export') ? (
+            <>
           {/* ---------- экран Экспорт ---------- */}
-          <main className="stage" style={{ display: view === 'export' ? 'flex' : 'none' }}>
-            <ExportStage
-              active={view === 'export'}
-              onOpenSubs={() => {
-                setView('composition');
-                setTab('subs');
-              }}
-            />
-          </main>
-          <aside className="inspector" style={{ display: view === 'export' ? 'flex' : 'none' }}>
-            <ExportInspector />
-          </aside>
-
-          {/* ---------- экран Проекты ---------- */}
-          <main className="stage" style={{ display: view === 'projects' ? 'flex' : 'none' }}>
-            <ProjectsStage
-              active={view === 'projects'}
-              onCreate={() => {
-                s.resetProject();
-                setView('source');
-              }}
-              onOpen={(id, hasClips) => {
-                void s.openProject(id).then(ok => {
-                  if (ok) setView(hasClips ? 'moments' : 'source');
-                });
-              }}
-            />
-          </main>
-          <aside className="inspector" style={{ display: view === 'projects' ? 'flex' : 'none' }}>
-            <ProjectsInspector />
-          </aside>
-
-          {/* ---------- экран Источник ---------- */}
-          <main className="stage" style={{ display: view === 'source' ? 'flex' : 'none' }}>
-            <SourceStage
-              active={view === 'source'}
-              onMoments={() => setView('moments')}
-              onEditor={() => setView('editor')}
-            />
-          </main>
-          <aside className="inspector" style={{ display: view === 'source' ? 'flex' : 'none' }}>
-            <SourceInspector
-              onMoments={() => setView('moments')}
-              onEditor={() => setView('editor')}
-            />
-          </aside>
-        </div>
-        {showReport ? (
-          <div className="report-backdrop" onClick={() => (reportBusy ? undefined : setShowReport(false))}>
-            <div className="report-modal" onClick={e => e.stopPropagation()}>
-              <div className="report-title"><TriangleAlert size={14} /> Сообщить об ошибке</div>
-              <div className="report-note">
-                Опишите, что не работает. Отчёт сохранится локально вместе с логами приложения —
-                его можно переслать разработчику. Логи ротируются раз в 5 минут, старые удаляются
-                через 3 дня.
-              </div>
-              <textarea
-                className="report-text"
-                autoFocus
-                rows={5}
-                value={reportText}
-                placeholder="Шаги, что ожидали, что получилось…"
-                onChange={e => setReportText(e.target.value)}
-                onKeyDown={e => {
-                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !reportBusy) {
-                    e.preventDefault();
-                    setReportBusy(true);
-                    void s.reportIssue(reportText).then(path => {
-                      setReportBusy(false);
-                      setReportPath(path);
-                      if (path) setReportText('');
-                    });
-                  }
+            <main className="stage" style={{ display: view === 'export' ? 'flex' : 'none' }}>
+              <ExportStage
+                active={view === 'export'}
+                onOpenSubs={() => {
+                  setView('composition');
+                  setTab('subs');
                 }}
               />
-              {reportPath ? (
-                <div className="report-ok">
-                  <Check size={12} />
-                  <span title={reportPath}>{reportPath}</span>
-                  <button
-                    className="btn sm"
-                    style={{ flex: 'none' }}
-                    onClick={() => void invoke('open_folder', { path: reportPath })}
-                  >
-                    Папка
-                  </button>
-                  <button
-                    className="btn sm"
-                    style={{ flex: 'none' }}
-                    title="Скопировать описание для письма или чата"
-                    onClick={() =>
-                      void navigator.clipboard.writeText(
-                        `CatCut 1.0.5 · report\n\n${reportText.trim()}\n\nЛоги: ${reportPath}/logs.txt`
-                      )
-                    }
-                  >
-                    Копировать
-                  </button>
-                  <button
-                    className="btn sm"
-                    style={{ flex: 'none' }}
-                    title="Открыть новую задачу на GitHub с описанием — логи приложите из папки отчёта"
-                    onClick={() => {
-                      const title = encodeURIComponent('Отчёт об ошибке CatCut');
-                      const body = encodeURIComponent(
-                        `**Что не работает**\n\n${reportText.trim() || '(описание не указано)'}\n\n` +
-                          `**Система**\n\n- CatCut 1.0.5\n- логи: приложу файл из папки отчёта\n`
-                      );
-                      const url = `https://github.com/Tigruly/catcut/issues/new?title=${title}&body=${body}`;
-                      if (isTauri()) void invoke('open_url', { url }).catch(() => undefined);
-                      else window.open(url, '_blank', 'noopener');
-                    }}
-                  >
-                    GitHub issue
-                  </button>
-                </div>
-              ) : null}
-              <div className="tg-box">
-                <div className="tg-head">
-                  <span>Telegram</span>
-                  <span className="sec-note">{tgStatus?.target ?? '@tigruly11'}</span>
-                </div>
-                {tgStatus?.configured ? (
-                  <>
-                  <div className="sec-sub" style={{ marginBottom: 2 }}>
-                    Отчёт уйдёт владельцу CatCut через бота @Sutyifbot — настраивать ничего не нужно.
-                  </div>
-                  <div className="row" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <button
-                      className="btn-accent"
-                      style={{ flex: 1 }}
-                      disabled={tgBusy}
-                      onClick={() => {
-                        setTgBusy(true);
-                        setTgMessage(null);
-                        void invoke<{ files: string[]; target: string }>('telegram_send_report', {
-                          description: reportText,
-                        })
-                          .then(res => {
-                            setTgBusy(false);
-                            setTgMessage(res ? `Отправлено ${res.target} · ${res.files.join(', ')}` : null);
-                          })
-                          .catch(e => {
-                            setTgBusy(false);
-                            setTgMessage(String(e).replace(/^Error:\s*/, ''));
-                          });
-                      }}
-                    >
-                      {tgBusy ? 'Отправляю…' : `Отправить отчёт в ${tgStatus.target}`}
-                    </button>
-                    <button
-                      className="btn"
-                      onClick={() =>
-                        void invoke('telegram_find_chat')
-                          .then(() => setTgMessage('Чат найден — можно отправлять'))
-                          .catch(e => setTgMessage(String(e).replace(/^Error:\s*/, '')))
-                      }
-                    >
-                      Найти чат
-                    </button>
-                    <button
-                      className="btn"
-                      title="Отправить короткое сообщение для проверки связи"
-                      onClick={() => {
-                        setTgBusy(true);
-                        setTgMessage(null);
-                        void invoke<string>('telegram_test')
-                          .then(res => {
-                            setTgBusy(false);
-                            setTgMessage(res ? `Проверка: ${res}` : 'Отправлено');
-                          })
-                          .catch(e => {
-                            setTgBusy(false);
-                            setTgMessage(String(e).replace(/^Error:\s*/, ''));
-                          });
-                      }}
-                    >
-                      Проверить связь
-                    </button>
-                  </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="sec-sub" style={{ marginBottom: 6 }}>
-                      Создайте бота у @BotFather, вставьте токен и попросите получателя написать боту
-                      <b> /start</b> — после этого отчёт уйдёт в Telegram.
-                    </div>
-                    <div className="row" style={{ display: 'flex', gap: 6 }}>
-                      <input
-                        type="password"
-                        value={tgToken}
-                        placeholder="123456:ABC-DEF…"
-                        onChange={e => setTgToken(e.target.value)}
-                        style={{ flex: 1, minWidth: 0, padding: '7px 9px', borderRadius: 7, border: '1px solid #2A303B', background: '#101319', color: 'var(--v2-text)', fontSize: 11.5 }}
-                      />
-                      <button
-                        className="btn"
-                        disabled={tgBusy || !tgToken.trim()}
-                        onClick={() => {
-                          setTgBusy(true);
-                          setTgMessage(null);
-                          void invoke<string>('telegram_set_token', { token: tgToken })
-                            .then(res => {
-                              setTgBusy(false);
-                              setTgToken('');
-                              setTgMessage(`Бот ${res} подключён`);
-                              void invoke<{ configured: boolean; chatFound: boolean; target: string }>('telegram_status').then(setTgStatus);
-                            })
-                            .catch(e => {
-                              setTgBusy(false);
-                              setTgMessage(String(e).replace(/^Error:\s*/, ''));
-                            });
-                        }}
-                      >
-                        Подключить
-                      </button>
-                    </div>
-                  </>
-                )}
-                {tgMessage ? <div className="tg-msg">{tgMessage}</div> : null}
-                <button
-                  className="btn sm"
-                  style={{ marginTop: 6 }}
-                  onClick={() => void invoke('telegram_open_chat').catch(() => undefined)}
-                >
-                  Открыть чат {tgStatus?.target ?? '@tigruly11'}
-                </button>
-              </div>
-
-              <div className="report-actions">
-                <button className="btn" onClick={() => setShowReport(false)} disabled={reportBusy}>
-                  Закрыть
-                </button>
-                <button className="btn-accent" disabled={reportBusy} onClick={() => {
-                  setReportBusy(true);
-                  void s.reportIssue(reportText).then(path => {
-                    setReportBusy(false);
-                    setReportPath(path);
-                    if (path) setReportText('');
+            </main>
+            <aside className="inspector" style={{ display: view === 'export' ? 'flex' : 'none' }}>
+              <ExportInspector />
+            </aside>
+  
+              </>
+          ) : null}
+          {mountedViews.has('projects') ? (
+            <>
+          {/* ---------- экран Проекты ---------- */}
+            <main className="stage" style={{ display: view === 'projects' ? 'flex' : 'none' }}>
+              <ProjectsStage
+                active={view === 'projects'}
+                onCreate={() => {
+                  s.resetProject();
+                  setView('source');
+                }}
+                onOpen={(id, hasClips) => {
+                  void s.openProject(id).then(ok => {
+                    if (ok) setView(hasClips ? 'moments' : 'source');
                   });
-                }}>
-                  {reportBusy ? 'Собираю…' : 'Сохранить отчёт · ⌘↵'}
-                </button>
+                }}
+              />
+            </main>
+            <aside className="inspector" style={{ display: view === 'projects' ? 'flex' : 'none' }}>
+              <ProjectsInspector />
+            </aside>
+  
+              </>
+          ) : null}
+          {mountedViews.has('source') ? (
+            <>
+          {/* ---------- экран Источник ---------- */}
+            <main className="stage" style={{ display: view === 'source' ? 'flex' : 'none' }}>
+              <SourceStage
+                active={view === 'source'}
+                onMoments={() => setView('moments')}
+                onEditor={() => setView('editor')}
+              />
+            </main>
+            <aside className="inspector" style={{ display: view === 'source' ? 'flex' : 'none' }}>
+              <SourceInspector
+                onMoments={() => setView('moments')}
+                onEditor={() => setView('editor')}
+              />
+            </aside>
+              </>
+          ) : null}
+          </Suspense>
+        </div>
+        {showReport ? (
+          <div className="report-backdrop" onClick={() => setShowReport(false)}>
+            <div className="report-modal" onClick={e => e.stopPropagation()}>
+              <div className="report-title">
+                <TriangleAlert size={14} /> Сообщить об ошибке
               </div>
+              <ErrorReport onClose={() => setShowReport(false)} />
             </div>
           </div>
         ) : null}

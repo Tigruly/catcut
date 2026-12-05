@@ -223,12 +223,21 @@ fn start_sampler() {
 
 fn sample_loop() {
     let mut system = sysinfo::System::new();
+    /* GPU на macOS читается отдельным процессом `ioreg`: раз в 2 секунды это
+       заметный лишний запуск. Обновляем реже — 8 секунд, — а между замерами
+       держим последнее значение. */
+    let mut ticks: u32 = 0;
+    let mut last_gpu: Option<f64> = None;
     loop {
         system.refresh_cpu_usage();
         system.refresh_memory();
         let total = system.total_memory();
         let used = system.used_memory();
         let (disk_free_gb, disk_total_gb) = disk_space();
+        if ticks % 4 == 0 || last_gpu.is_none() {
+            last_gpu = gpu_sample();
+        }
+        ticks = ticks.wrapping_add(1);
         let snapshot = SystemStats {
             cpu_percent: round(system.global_cpu_usage() as f64, 1),
             ram_percent: if total > 0 {
@@ -241,7 +250,7 @@ fn sample_loop() {
             cpu_count: cpu_count(),
             disk_free_gb,
             disk_total_gb,
-            gpu_percent: gpu_sample(),
+            gpu_percent: last_gpu,
         };
         if let Ok(mut value) = slot().lock() {
             *value = snapshot;
