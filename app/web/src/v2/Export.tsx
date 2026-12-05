@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
+  Film,
   FolderOpen,
   Pause,
   Play,
@@ -16,12 +19,24 @@ import { CompositionPlayer, type CompositionPlayerHandle } from '@/components/Co
 import { useAssetUrl } from '@/hooks/useAssetUrl';
 import { calcSecondOffset, resolveClipHook } from '@/lib/export';
 import { findActiveCue, subtitlePreviewStyle } from '@/lib/subtitles';
+import { copyText } from '@/lib/clipboard';
+import {
+  composePost,
+  PLATFORM_TAGS,
+  mergeTag,
+  platformById,
+  POST_PLATFORMS,
+  topicTags,
+  type PostPlatformId,
+} from '@/lib/post';
 import { invoke, isTauri } from '@/lib/tauri';
 import { useSession } from '@/state';
 import { fmtBytes, fmtClock, plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Format, Moment } from '@/types';
 import { HookBadge, LiveCaption } from './V2App';
+import { PostsDialog } from './PostsDialog';
+import { useMomentFrame } from './useMomentFrame';
 
 const PLATFORMS: { id: string; label: string; note: string; format: Format }[] = [
   { id: 'tiktok', label: 'TikTok', note: '9:16 · 1080×1920', format: '9:16' },
@@ -551,13 +566,35 @@ export function ExportInspector() {
     });
   };
 
-  const postM = s.moments.find(m => m.id === s.focusId) ?? list[0];
+  const activeIndex = Math.max(
+    0,
+    list.findIndex(m => m.id === s.activeClipId)
+  );
+  const postM = list[activeIndex] ?? list[0];
+  const [showPosts, setShowPosts] = useState(
+    () => new URLSearchParams(window.location.search).get('posts') === '1'
+  );
 
   return (
     <div className="panels">
       <div className="panel" style={{ display: 'flex', overflowY: 'auto' }}>
         {postM ? (
-          <PostPanel moment={postM} list={list} textFor={textFor} />
+          <PostPanel
+            moment={postM}
+            index={activeIndex}
+            count={list.length}
+            list={list}
+            textFor={textFor}
+            onPrev={() => {
+              const prev = list[activeIndex - 1];
+              if (prev) s.setActiveClipId(prev.id);
+            }}
+            onNext={() => {
+              const next = list[activeIndex + 1];
+              if (next) s.setActiveClipId(next.id);
+            }}
+            onOpenAll={() => setShowPosts(true)}
+          />
         ) : null}
         {postM ? <PublishPanel moment={postM} file={fileFor(postM.id)} /> : null}
         <div className="sec" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
@@ -588,16 +625,7 @@ export function ExportInspector() {
                 }
               >
                 <span className="exp-n">{String(i + 1).padStart(2, '0')}</span>
-                <div
-                  className="exp-thumb"
-                  style={{
-                    background: 'linear-gradient(150deg,#2A3140,#171B22)',
-                    display: 'grid',
-                    placeItems: 'center',
-                  }}
-                >
-                  {exported ? <Play size={11} style={{ color: '#7BE3AE' }} /> : null}
-                </div>
+                <ClipThumb moment={m} exported={Boolean(exported)} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="exp-name">{m.hook || resolveClipHook(m, i, s.cues)}</div>
                   <div className="exp-meta">
@@ -686,69 +714,126 @@ export function ExportInspector() {
           )}
         </div>
       </div>
+      {showPosts ? (
+        <PostsDialog clips={list} onClose={() => setShowPosts(false)} />
+      ) : null}
     </div>
   );
 }
 
-const POST_PLATFORMS = [
-  { id: 'tiktok', label: 'TikTok', tag: '#tiktok', limit: 2200 },
-  { id: 'reels', label: 'Reels', tag: '#reels', limit: 2200 },
-  { id: 'shorts', label: 'Shorts', tag: '#shorts', limit: 5000 },
-] as const;
-
-type PostPlatformId = (typeof POST_PLATFORMS)[number]['id'];
-
-/** Платформенные теги не храним в данных: их добавляет выбранная площадка. */
-const PLATFORM_TAGS = new Set(['#shorts', '#reels', '#tiktok', '#рек', '#fyp', '#foryou']);
-
-function topicTags(moment: Moment): string[] {
-  return (moment.hashtags ?? []).filter(tag => !PLATFORM_TAGS.has(tag.toLowerCase()));
+function ClipThumb({ moment, exported }: { moment: Moment; exported: boolean }) {
+  const s = useSession();
+  const frame = useMomentFrame(
+    s.source?.path ?? null,
+    moment.start + Math.min(1.5, moment.duration / 3)
+  );
+  return (
+    <div className="exp-thumb">
+      {frame ? (
+        <img src={frame} alt="" loading="lazy" />
+      ) : (
+        <span className="exp-thumb-empty">
+          <Film size={12} />
+        </span>
+      )}
+      {exported ? (
+        <span className="exp-thumb-done">
+          <Play size={8} />
+        </span>
+      ) : null}
+    </div>
+  );
 }
 
 function PostPanel({
   moment,
+  index,
+  count,
   list,
   textFor,
+  onPrev,
+  onNext,
+  onOpenAll,
 }: {
   moment: Moment;
+  index: number;
+  count: number;
   list: Moment[];
   textFor: (m: Moment, idx: number) => string;
+  onPrev: () => void;
+  onNext: () => void;
+  onOpenAll: () => void;
 }) {
   const s = useSession();
   const [platform, setPlatform] = useState<PostPlatformId>('tiktok');
   const [tagDraft, setTagDraft] = useState('');
   const [copied, setCopied] = useState(false);
-  const conf = POST_PLATFORMS.find(p => p.id === platform) ?? POST_PLATFORMS[0];
+  const conf = platformById(platform);
   const tags = topicTags(moment);
   const caption = (moment.description ?? '').trim();
-  const full = composePost(moment, conf.tag);
+  const full = composePost(moment, conf.tag, textFor(moment, index));
   const over = caption.length > conf.limit;
   const firstLine = caption.split('\n').find(line => line.trim()) ?? '';
+  const frame = useMomentFrame(
+    s.source?.path ?? null,
+    moment.start + Math.min(1.5, moment.duration / 3)
+  );
 
   const copy = () => {
-    void navigator.clipboard.writeText(full).then(() => {
+    void copyText(full).then(ok => {
+      if (!ok) return;
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     });
   };
 
   const addTag = () => {
-    const raw = tagDraft
-      .split(/[\s,]+/)
-      .map(tag => tag.trim())
-      .filter(Boolean)
-      .map(tag => (tag.startsWith('#') ? tag : `#${tag}`))
-      .filter(tag => !PLATFORM_TAGS.has(tag.toLowerCase()));
-    if (!raw.length) return;
-    const next = [...tags];
-    for (const tag of raw) if (!next.includes(tag)) next.push(tag);
-    s.updateMomentPost(moment.id, moment.description ?? '', next.slice(0, 8));
+    const next = mergeTag(tags, tagDraft).slice(0, 8);
+    if (next.length === tags.length) {
+      setTagDraft('');
+      return;
+    }
+    s.updateMomentPost(moment.id, moment.description ?? '', next);
     setTagDraft('');
   };
 
   return (
-    <div className="sec">
-      <div className="sec-h">
+    <div className="sec post-panel">
+      <div className="post-head">
+        <div className="post-head-thumb">
+          {frame ? <img src={frame} alt="" /> : <Film size={15} style={{ opacity: 0.5 }} />}
+        </div>
+        <div className="post-head-info">
+          <div className="post-head-title">
+            Клип {index + 1} из {count}
+            <span className="post-head-dot" />
+            {fmtClock(moment.duration)}
+          </div>
+          <div className="post-head-hook">
+            {moment.hook || firstLine || 'Описание появится после анализа речи'}
+          </div>
+        </div>
+        <div className="post-head-nav">
+          <button
+            className="iconbtn"
+            title="Предыдущий клип"
+            onClick={onPrev}
+            disabled={index <= 0}
+          >
+            <ChevronLeft size={13} />
+          </button>
+          <button
+            className="iconbtn"
+            title="Следующий клип"
+            onClick={onNext}
+            disabled={index >= count - 1}
+          >
+            <ChevronRight size={13} />
+          </button>
+        </div>
+      </div>
+
+      <div className="sec-h" style={{ marginTop: 2 }}>
         <div className="sec-t">Пост к ролику</div>
         <span className="sec-note">
           {caption.length} / {conf.limit} симв. · {tags.length + 1} тег
@@ -768,8 +853,8 @@ function PostPanel({
       </div>
 
       <div className="sec-sub" style={{ margin: '2px 0 7px' }}>
-        Текст собран по репликам именно этого клипа. Первая строка — хук, её видно до «ещё»,
-        дальше мысль из нарезки и 3–5 тегов: тема + платформа. Без #fyp и простыней из 30 тегов.
+        У этого клипа собственные описание и теги. Первая строка — хук, дальше мысль из нарезки и
+        3–5 тегов: тема + платформа. Хотите править всю пачку — «Все посты».
       </div>
 
       <textarea
@@ -792,7 +877,11 @@ function PostPanel({
         {[...tags, conf.tag].map(tag => {
           const platformTag = tag === conf.tag;
           return (
-            <span key={tag} className={cn('post-tag', platformTag && 'auto')} title={platformTag ? 'Добавится автоматически' : 'Убрать'}>
+            <span
+              key={tag}
+              className={cn('post-tag', platformTag && 'auto')}
+              title={platformTag ? 'Добавится автоматически' : 'Убрать'}
+            >
               {tag}
               {!platformTag ? (
                 <button
@@ -849,27 +938,14 @@ function PostPanel({
         <button
           className="btn btn-wide"
           disabled={!list.length}
-          title="Все посты пачки для выбранной площадки"
-          onClick={() =>
-            void navigator.clipboard.writeText(
-              list
-                .map((m, i) => composePost(m, conf.tag, textFor(m, i)))
-                .join('\n\n———\n\n')
-            )
-          }
+          title="Все клипы пачки: у каждого свой пост — откроется список"
+          onClick={onOpenAll}
         >
           Все посты · {list.length}
         </button>
       </div>
     </div>
   );
-}
-
-function composePost(moment: Moment, platformTag: string, fallback?: string): string {
-  const caption = (moment.description ?? '').trim() || (fallback ?? '').trim();
-  const tags = topicTags(moment);
-  const all = [...tags, platformTag].filter((tag, i, arr) => arr.indexOf(tag) === i);
-  return [caption, all.join(' ')].filter(Boolean).join('\n\n');
 }
 
 type PublishStatus = { configured: boolean; connected: boolean };

@@ -99,9 +99,110 @@ pub fn analyze(
     analyze_with_options(tc, input, limits, top, false, "auto", progress)
 }
 
+/// Кэш готового анализа: повторный запуск на том же файле и настройках
+/// возвращает моменты мгновенно, без ffmpeg и Whisper.
+const ANALYSIS_CACHE_VERSION: u32 = 1;
+const ANALYSIS_CACHE_DAYS: u64 = 3;
+
+fn analysis_cache_key(
+    input: &Path,
+    limits: MomentLimits,
+    top: usize,
+    use_speech: bool,
+    subs_lang: &str,
+) -> Option<String> {
+    use std::hash::{Hash, Hasher};
+    let meta = fs::metadata(input).ok()?;
+    let stamp = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|age| age.as_secs())
+        .unwrap_or(0);
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    ANALYSIS_CACHE_VERSION.hash(&mut hasher);
+    input.to_string_lossy().hash(&mut hasher);
+    meta.len().hash(&mut hasher);
+    stamp.hash(&mut hasher);
+    limits.min.to_bits().hash(&mut hasher);
+    limits.max.to_bits().hash(&mut hasher);
+    top.hash(&mut hasher);
+    use_speech.hash(&mut hasher);
+    subs_lang.hash(&mut hasher);
+    Some(format!("{:016x}", hasher.finish()))
+}
+
+fn analysis_cache_dir() -> PathBuf {
+    let dir = std::env::temp_dir().join("catcut-analysis");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+fn load_cached_analysis(key: &str) -> Option<Analysis> {
+    if std::env::var_os("CATCUT_NO_ANALYSIS_CACHE").is_some() {
+        return None;
+    }
+    let raw = fs::read_to_string(analysis_cache_dir().join(format!("{key}.json"))).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+fn save_cached_analysis(key: &str, analysis: &Analysis) {
+    if std::env::var_os("CATCUT_NO_ANALYSIS_CACHE").is_some() {
+        return;
+    }
+    let dir = analysis_cache_dir();
+    if let Ok(raw) = serde_json::to_string(analysis) {
+        let _ = fs::write(dir.join(format!("{key}.json")), raw);
+    }
+    prune_analysis_cache(&dir);
+}
+
+/// Старые файлы кэша удаляем, чтобы он не рос бесконечно.
+fn prune_analysis_cache(dir: &Path) {
+    let now = SystemTime::now();
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let stale = entry
+            .metadata()
+            .ok()
+            .and_then(|meta| meta.modified().ok())
+            .and_then(|modified| now.duration_since(modified).ok())
+            .map(|age| age.as_secs() > ANALYSIS_CACHE_DAYS * 86_400)
+            .unwrap_or(false);
+        if stale {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// Расширенный анализ: помимо громкости и пауз учитывает смысл речи (Whisper SRT):
 /// хуки в начале, эмоции, цифры/деньги, завершённость мысли и отсев рекламы.
 pub fn analyze_with_options(
+    tc: &Toolchain,
+    input: &Path,
+    limits: MomentLimits,
+    top: usize,
+    use_speech: bool,
+    subs_lang: &str,
+    progress: &mut dyn FnMut(f64, &str),
+) -> Result<Analysis, String> {
+    let cache_key = analysis_cache_key(input, limits, top, use_speech, subs_lang);
+    if let Some(key) = cache_key.as_deref() {
+        if let Some(cached) = load_cached_analysis(key) {
+            progress(100.0, "готово · из кэша");
+            return Ok(cached);
+        }
+    }
+    let result = analyze_uncached(tc, input, limits, top, use_speech, subs_lang, progress);
+    if let (Ok(analysis), Some(key)) = (&result, cache_key.as_deref()) {
+        save_cached_analysis(key, analysis);
+    }
+    result
+}
+
+fn analyze_uncached(
     tc: &Toolchain,
     input: &Path,
     limits: MomentLimits,
@@ -665,6 +766,83 @@ fn hashtags_from_text(
         }
     }
     tags
+}
+
+/// Клип для пересборки поста: границы, хук и id момента.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PostClip {
+    pub id: u32,
+    #[serde(default)]
+    pub hook: Option<String>,
+    pub start: f64,
+    pub end: f64,
+}
+
+/// Готовый пост для одного клипа.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PostSuggestion {
+    pub id: u32,
+    pub description: String,
+    pub hashtags: Vec<String>,
+}
+
+/// Пересобирает посты пачки: у каждого клипа — только его реплики, поэтому
+/// описание и теги не повторяются от ролика к ролику.
+pub fn compose_posts(clips: &[PostClip], cues: &[crate::subs::Cue]) -> Vec<PostSuggestion> {
+    if clips.is_empty() {
+        return Vec::new();
+    }
+    let mut global_counts: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
+    for cue in cues {
+        for raw in cue.text.split(|c: char| !c.is_alphanumeric()) {
+            let word = raw.to_lowercase().replace('ё', "е");
+            if word.chars().count() >= 5 {
+                *global_counts.entry(word).or_insert(0) += 1;
+            }
+        }
+    }
+
+    clips
+        .iter()
+        .map(|clip| {
+            let mut inside: Vec<&crate::subs::Cue> = cues
+                .iter()
+                .filter(|c| c.end > clip.start + 0.1 && c.start < clip.end - 0.1)
+                .collect();
+            inside.sort_by(|a, b| {
+                a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal)
+            });
+            let full_text = inside
+                .iter()
+                .map(|c| c.text.trim())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let hook = clip
+                .hook
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+                .or_else(|| inside.first().map(|c| hook_from_text(c.text.trim())))
+                .unwrap_or_default();
+            let mut description = description_from_text(&hook, &full_text);
+            if description.trim().is_empty() {
+                description = if hook.is_empty() {
+                    format!("Момент {}–{}", clock_short(clip.start), clock_short(clip.end))
+                } else {
+                    hook
+                };
+            }
+            PostSuggestion {
+                id: clip.id,
+                description,
+                hashtags: hashtags_from_text(&full_text, &global_counts),
+            }
+        })
+        .collect()
 }
 
 /// Описание для публикации: хук и короткая цитата из речи, без дублей.
@@ -1693,6 +1871,44 @@ mod tests {
         assert_ne!(first, second, "теги должны описывать свой клип");
         assert!(first.iter().any(|t| t == "#очередь" || t == "#билет"), "first={first:?}");
         assert!(second.iter().any(|t| t == "#камера"), "second={second:?}");
+    }
+
+    #[test]
+    fn compose_posts_gives_each_clip_its_own_post() {
+        let cues = vec![
+            crate::subs::Cue {
+                start: 0.0,
+                end: 5.0,
+                text: "Очередь огромная, билет купили заранее, деньги вернули.".into(),
+                words: Vec::new(),
+            },
+            crate::subs::Cue {
+                start: 6.0,
+                end: 10.0,
+                text: "Камера снимает природу, рыбалка утром и тишина.".into(),
+                words: Vec::new(),
+            },
+        ];
+        let clips = vec![
+            PostClip { id: 1, hook: None, start: 0.0, end: 5.5 },
+            PostClip { id: 2, hook: None, start: 5.9, end: 10.5 },
+        ];
+        let posts = compose_posts(&clips, &cues);
+        assert_eq!(posts.len(), 2);
+        assert_ne!(posts[0].description, posts[1].description);
+        assert_ne!(posts[0].hashtags, posts[1].hashtags);
+        assert!(!posts[0].description.trim().is_empty());
+        assert!(!posts[1].description.trim().is_empty());
+        assert!(
+            posts[0].hashtags.iter().any(|tag| tag.contains("очередь") || tag.contains("билет")),
+            "first={:?}",
+            posts[0].hashtags
+        );
+        assert!(
+            posts[1].hashtags.iter().any(|tag| tag.contains("камера") || tag.contains("рыбалк")),
+            "second={:?}",
+            posts[1].hashtags
+        );
     }
 
     #[test]
