@@ -248,7 +248,7 @@ try {
                 Send-Keys $p.Id "{ENTER}"
                 Start-Sleep -Seconds 3
                 $clip = Get-Clipboard -Raw
-                if (-not $clip -or $clip -notmatch "CatCut 1.0.6" -or $clip -notmatch "── Система ──" -or $clip -notmatch "GPU:") {
+                if (-not $clip -or $clip -notmatch "CatCut \d+\.\d+\.\d+" -or $clip -notmatch "── Система ──" -or $clip -notmatch "GPU:") {
                     $problems += "клипборд отчёта пуст или без CPU/GPU: $($clip.Length) символов"
                 } else {
                     "report clipboard: $($clip.Length) chars" | Add-Content (Join-Path $out "notes.txt")
