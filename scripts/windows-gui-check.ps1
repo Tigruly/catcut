@@ -295,6 +295,18 @@ public class WinRect {
                         }
                     }
                     Stop-CatCut $p
+
+                    # Экран «Кадр»: на Windows должно быть честное «слежение
+                    # недоступно» вместо молчащего тумблера.
+                    $p = Start-CatCut @{
+                        CATCUT_BOOT = "project=$projectId"
+                        CATCUT_START = "view=composition&tab=crop"
+                    }
+                    if (-not $p.HasExited) {
+                        Start-Sleep -Seconds 5
+                        Save-Shot "11-crop"
+                        Stop-CatCut $p
+                    }
                 }
             }
         }

@@ -234,7 +234,15 @@ export function V2App() {
   };
   const [faceTraj, setFaceTraj] = useState<FaceTraj | null>(null);
   const [faceBusy, setFaceBusy] = useState(false);
+  const [faceAvailable, setFaceAvailable] = useState<boolean>(true);
   const [whisperReady, setWhisperReady] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    void invoke<boolean>('face_tracking_available')
+      .then(ok => setFaceAvailable(Boolean(ok)))
+      .catch(() => setFaceAvailable(false));
+  }, []);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -608,6 +616,7 @@ export function V2App() {
 
   /* Автоматический запуск трекинга лица при включённом тумблере в «Композиции». */
   useEffect(() => {
+    if (!faceAvailable) return;
     if (
       view !== 'composition' ||
       !crop.track ||
@@ -2457,11 +2466,25 @@ export function V2App() {
                     <div className="sec-h">
                       <div className="sec-t">Авто-слежение за лицом</div>
                       <span
-                        className={cn('sw', crop.track && 'on')}
-                        style={{ cursor: 'pointer' }}
-                        onClick={() => patchCrop({ track: !crop.track })}
+                        className={cn('sw', crop.track && faceAvailable && 'on', !faceAvailable && 'off')}
+                        style={{ cursor: faceAvailable ? 'pointer' : 'not-allowed', opacity: faceAvailable ? 1 : 0.45 }}
+                        title={
+                          faceAvailable
+                            ? 'Авто-слежение за говорящим лицом'
+                            : 'На Windows авто-слежение пока недоступно — двигайте кадр ползунками'
+                        }
+                        onClick={() => {
+                          if (faceAvailable) patchCrop({ track: !crop.track });
+                        }}
                       />
                     </div>
+                    {!faceAvailable ? (
+                      <div className="sec-sub" style={{ marginTop: 6, color: '#FFE66D' }}>
+                        На этой системе авто-слежение недоступно (оно работает на macOS через Apple
+                        Vision). Двигайте кадр вручную ползунками X и Y — экспорт возьмёт ровно то,
+                        что видно в превью.
+                      </div>
+                    ) : null}
                     <div className="range" style={{ marginTop: 8 }}>
                       <div className="range-top">
                         <span>Плавность слежения</span>

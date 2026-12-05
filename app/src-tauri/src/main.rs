@@ -274,6 +274,7 @@ fn run_app() -> Result<(), String> {
             commands::prepare_preview,
             commands::aux_status,
             commands::analyze_face_crop,
+            commands::face_tracking_available,
             commands::qa_dump,
             commands::report_issue,
             commands::logs_text,

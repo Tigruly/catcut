@@ -1459,6 +1459,13 @@ pub fn clear_cache() -> Result<CacheStats, String> {
     Ok(cache_info())
 }
 
+/// Есть ли детектор лиц: на macOS — встроенный Apple Vision,
+/// на Windows/Linux пока нет — UI честно предлагает ручной сдвиг кадра.
+#[tauri::command]
+pub fn face_tracking_available() -> bool {
+    crate::facecrop::find_vision_scan().is_some()
+}
+
 /// CPU и RAM для шапки.
 #[tauri::command]
 pub fn system_stats() -> Result<SystemStats, String> {

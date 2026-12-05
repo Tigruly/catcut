@@ -212,7 +212,13 @@ function usePlayableMedia(
       setOffset(0);
       setForceProxy(true);
     } else {
-      setError('Формат видео не декодируется плеером (экспорт всё равно сработает)');
+      const isWin =
+        typeof navigator !== 'undefined' && /win/i.test(navigator.platform || navigator.userAgent);
+      setError(
+        isWin
+          ? 'Windows-плеер не декодирует H.264. В N-редакциях Windows установите Media Feature Pack (Параметры → Приложения → Дополнительные компоненты). Экспорт и субтитры работают и без него.'
+          : 'Формат видео не декодируется плеером (экспорт всё равно сработает)'
+      );
     }
   }, [forceProxy]);
 
