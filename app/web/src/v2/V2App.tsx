@@ -405,23 +405,21 @@ export function V2App() {
       if (params.get('face') === '1') {
         /* QA: проверить встроенный детектор лиц на этом ролике и сохранить
            результат — так Windows-CI видит реальную траекторию, а не только UI. */
-        const faceJob = await currentJob();
-        const first = faceJob?.analysis?.moments?.[0];
-        if (first) {
-          const face = await invoke('analyze_face_crop', {
-            path,
-            start: first.start,
-            duration: Math.min(6, first.duration),
-            smooth: s.crop.smooth,
-            deadZone: s.crop.dead,
-            slotAspect: 9 / 16,
-            cropZoom: 100,
-          }).catch(error => ({ available: false, error: String(error) }));
-          if (params.get('qa') === '1') {
-            await invoke('qa_dump', { name: 'face', body: JSON.stringify(face) }).catch(
-              () => null
-            );
-          }
+        /* Не зависим от анализа: на статичном тестовом ролике моментов может
+           не быть, а детектор лиц всё равно должен найти лицо. */
+        const face = await invoke('analyze_face_crop', {
+          path,
+          start: 0,
+          duration: 6,
+          smooth: s.crop.smooth,
+          deadZone: s.crop.dead,
+          slotAspect: 9 / 16,
+          cropZoom: 100,
+        }).catch(error => ({ available: false, error: String(error) }));
+        if (params.get('qa') === '1') {
+          await invoke('qa_dump', { name: 'face', body: JSON.stringify(face) }).catch(
+            () => null
+          );
         }
       }
       if (params.get('export') === '1') {

@@ -220,7 +220,7 @@ try {
         Remove-Item (Join-Path $qaDir "face.json") -Force -ErrorAction SilentlyContinue
         $p = Start-CatCut @{
             CATCUT_QA = "1"
-            CATCUT_BOOT = "source=$faceVideo&autorun=analyze&qa=1&face=1"
+            CATCUT_BOOT = "source=$faceVideo&qa=1&face=1"
             CATCUT_START = "view=composition&tab=crop"
         }
         if ($p.HasExited) {
