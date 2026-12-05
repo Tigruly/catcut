@@ -74,20 +74,27 @@ jobs:
       - name: Диагностика Windows
         shell: pwsh
         run: |
-          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-          $OutputEncoding = [System.Text.Encoding]::UTF8
-          $exe = "app/src-tauri/target/release/catcut.exe"
-          $diag = & $exe --diagnostics
-          $diag | Out-File -Encoding utf8 diag.txt
-          $diag | Select-Object -First 12
-          if (-not ($diag -match "CatCut 1.0.6")) { throw "в диагностике нет версии" }
+          $exe = (Resolve-Path "app/src-tauri/target/release/catcut.exe").Path
+          $proc = Start-Process -FilePath $exe -ArgumentList "--diagnostics" -NoNewWindow -Wait -PassThru -RedirectStandardOutput diag.txt -RedirectStandardError diag.err.txt
+          "diag exit: $($proc.ExitCode)"
+          $diag = Get-Content diag.txt -Raw
+          $diag | Select-Object -First 1
+          if (-not ($diag -match "CatCut \d+\.\d+\.\d+")) { throw "в диагностике нет версии" }
           if (-not ($diag -match "CPU:")) { throw "нет CPU в диагностике" }
           if (-not ($diag -match "GPU:")) { throw "нет GPU в диагностике" }
+          if ((Get-Item diag.txt).Length -lt 100) { throw "диагностика пустая" }
           # Закрытый пайп не должен ронять CLI (Windows-специфичная паника).
-          $head = & $exe --diagnostics | Select-Object -First 3
-          if ($LASTEXITCODE -ne 0) { throw "CLI падает при закрытом пайпе: $LASTEXITCODE" }
-          "head ok: $($head.Count) строк"
-          $head | Out-File -Encoding utf8 diag-head.txt
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = $exe
+          $psi.Arguments = "--diagnostics"
+          $psi.RedirectStandardOutput = $true
+          $psi.UseShellExecute = $false
+          $broken = [System.Diagnostics.Process]::Start($psi)
+          $null = $broken.StandardOutput.ReadLine()
+          $broken.StandardOutput.Close()
+          $broken.WaitForExit()
+          "closed-pipe exit: $($broken.ExitCode)"
+          if ($broken.ExitCode -ne 0) { throw "CLI падает при закрытом пайпе: $($broken.ExitCode)" }
       - name: Субтитры и Whisper (Windows)
         shell: pwsh
         run: |
@@ -134,7 +141,7 @@ jobs:
           "installed: $($exe.FullName) $($exe.Length) bytes"
           $diag = & $exe.FullName --diagnostics
           $diag | Out-File -Encoding utf8 installed-diag.txt
-          if (-not ($diag -match "CatCut 1.0.6")) { throw "установленная версия не 1.0.6" }
+          if (-not ($diag -match "CatCut \d+\.\d+\.\d+")) { throw "установленная версия не определилась" }
           if (-not ($diag -match "GPU:")) { throw "установленного exe нет GPU в диагностике" }
           & $exe.FullName --selftest "$env:TEMP\smoke.mp4" --top 1 --index 0 --outdir "$env:TEMP\installed-out" 2>&1 | Tee-Object -Variable installedLog
           $installedLog | Out-File -Encoding utf8 installed-smoke.log
@@ -151,7 +158,6 @@ jobs:
             smoke.log
             subs.log
             diag.txt
-            diag-head.txt
             installed-diag.txt
             installed-smoke.log
           if-no-files-found: error

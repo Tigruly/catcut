@@ -65,20 +65,19 @@ fn cleanup_temp() {
 }
 
 fn main() {
-    platform::init_console();
     cleanup_temp();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let cli = args.iter().any(|arg| {
+        arg == "--selftest"
+            || arg == "--url"
+            || arg == "--help"
+            || arg == "-h"
+            || arg == "--diagnostics"
+    });
 
-    if args
-        .iter()
-        .any(|arg| {
-            arg == "--selftest"
-                || arg == "--url"
-                || arg == "--help"
-                || arg == "-h"
-                || arg == "--diagnostics"
-        })
-    {
+    if cli {
+        /* Только для CLI: GUI-режим не должен цепляться к консоли запуска. */
+        platform::init_console();
         std::process::exit(run_cli(&args));
     }
 
@@ -125,6 +124,35 @@ mod cli_tests {
         ));
         assert!(!is_broken_pipe("attempt to subtract with overflow"));
     }
+}
+
+/// Окно должно влезать в экран: на Windows-ноутбуках с масштабом 125–150 %
+/// или на 1366×768 окно 1380×800 уезжало за край, и низ интерфейса обрезался.
+/// `CATCUT_WINDOW=1280x720` принудительно задаёт размер (QA и скриншоты).
+fn fit_window_to_screen(window: &tauri::WebviewWindow) {
+    let explicit = std::env::var("CATCUT_WINDOW").ok().and_then(|raw| {
+        let (width, height) = raw.trim().split_once('x')?;
+        Some((
+            width.trim().parse::<f64>().ok()?,
+            height.trim().parse::<f64>().ok()?,
+        ))
+    });
+    let (target_w, target_h) = match explicit {
+        Some(size) if size.0 >= 900.0 && size.1 >= 600.0 => size,
+        _ => match window.current_monitor() {
+            Ok(Some(monitor)) => {
+                let scale = monitor.scale_factor().max(0.5);
+                let logical_w = monitor.size().width as f64 / scale;
+                let logical_h = monitor.size().height as f64 / scale;
+                (
+                    1380.0_f64.min(logical_w - 40.0).max(1080.0),
+                    800.0_f64.min(logical_h - 80.0).max(680.0),
+                )
+            }
+            _ => (1380.0, 800.0),
+        },
+    };
+    let _ = window.set_size(LogicalSize::new(target_w, target_h));
 }
 
 fn run_app() -> Result<(), String> {
@@ -197,10 +225,7 @@ fn run_app() -> Result<(), String> {
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_millis(600));
                 if let Some(window) = handle.get_webview_window("main") {
-                    let outer = window.outer_size().unwrap_or_default();
-                    if outer.height < 400 {
-                        let _ = window.set_size(LogicalSize::new(1440_u32, 900_u32));
-                    }
+                    fit_window_to_screen(&window);
                     let _ = window.center();
                     let _ = window.unminimize();
                     let _ = window.show();
