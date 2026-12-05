@@ -59,28 +59,35 @@ struct VisionFace {
     mouth: f64,
 }
 
-/// Ищет бинарник детектора лиц (на macOS — `vision_scan`).
+/// Ищет детектор лиц: на macOS — `vision_scan` (Apple Vision),
+/// на Windows — `vision_scan.exe` (Windows.Media.FaceAnalysis).
 pub fn find_vision_scan() -> Option<PathBuf> {
-    if !cfg!(target_os = "macos") {
-        return None;
-    }
+    let exe_name = if cfg!(windows) {
+        "vision_scan.exe"
+    } else {
+        "vision_scan"
+    };
     if let Some(raw) = std::env::var_os("CATCUT_VISION_SCAN") {
-        let p = PathBuf::from(raw);
-        if p.is_file() {
-            return Some(p);
+        let path = PathBuf::from(raw);
+        if path.is_file() {
+            return Some(path);
         }
     }
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            candidates.push(dir.join("../Resources/vision_scan"));
-            candidates.push(dir.join("Resources/vision_scan"));
+            candidates.push(dir.join(exe_name));
+            candidates.push(dir.join("vision_win").join(exe_name));
+            candidates.push(dir.join("Resources").join(exe_name));
+            candidates.push(dir.join("../Resources").join(exe_name));
             let mut cur = Some(dir);
             for _ in 0..8 {
                 if let Some(node) = cur {
-                    candidates.push(node.join("app/src-tauri/resources/vision_scan"));
-                    candidates.push(node.join("resources/vision_scan"));
-                    candidates.push(node.join("tools/bin/vision_scan"));
+                    candidates.push(node.join("app/src-tauri/resources").join(exe_name));
+                    candidates.push(node.join("app/src-tauri/resources/vision_win").join(exe_name));
+                    candidates.push(node.join("resources").join(exe_name));
+                    candidates.push(node.join("resources/vision_win").join(exe_name));
+                    candidates.push(node.join("tools/bin").join(exe_name));
                     cur = node.parent();
                 } else {
                     break;
@@ -89,11 +96,13 @@ pub fn find_vision_scan() -> Option<PathBuf> {
         }
     }
     if let Ok(cwd) = std::env::current_dir() {
-        candidates.push(cwd.join("app/src-tauri/resources/vision_scan"));
-        candidates.push(cwd.join("resources/vision_scan"));
-        candidates.push(cwd.join("tools/bin/vision_scan"));
+        candidates.push(cwd.join("app/src-tauri/resources").join(exe_name));
+        candidates.push(cwd.join("app/src-tauri/resources/vision_win").join(exe_name));
+        candidates.push(cwd.join("resources").join(exe_name));
+        candidates.push(cwd.join("resources/vision_win").join(exe_name));
+        candidates.push(cwd.join("tools/bin").join(exe_name));
     }
-    candidates.into_iter().find(|p| p.is_file())
+    candidates.into_iter().find(|path| path.is_file())
 }
 
 /// Анализирует отрезок видео и строит плавную траекторию кропа по лицу (для 9:16 без зума).
@@ -436,7 +445,10 @@ fn scan_frames_parallel(
     frames: &[PathBuf],
     progress: &mut dyn FnMut(f64),
 ) -> Result<Vec<VisionScanItem>, String> {
-    let workers = frames.len().clamp(1, 4);
+    /* На Windows сканер — .NET-приложение: два процесса уже заметно едят
+       память на слабых ноутбуках, а кадров редко больше 150. */
+    let max_workers = if cfg!(windows) { 2 } else { 4 };
+    let workers = frames.len().clamp(1, max_workers);
     let chunk_size = ((frames.len() + workers - 1) / workers).max(1);
     let mut handles = Vec::new();
     for chunk in frames.chunks(chunk_size) {

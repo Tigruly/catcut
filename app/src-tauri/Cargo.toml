@@ -1,6 +1,6 @@
 [package]
 name = "catcut"
-version = "1.0.7"
+version = "1.0.8"
 description = "CatCut — вертикальные клипы из длинных видео"
 edition = "2021"
 

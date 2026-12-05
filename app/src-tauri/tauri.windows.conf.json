@@ -6,7 +6,8 @@
       "resources/ffprobe.exe": "ffprobe.exe",
       "resources/yt-dlp.exe": "yt-dlp.exe",
       "resources/whisper": "whisper",
-      "resources/models": "models"
+      "resources/models": "models",
+      "resources/vision_win": "vision_win"
     }
   }
 }

@@ -213,6 +213,49 @@ try {
 
     Stop-CatCut $p
 
+    # Трекинг лица: на Windows должен работать встроенный детектор
+    # (Windows.Media.FaceAnalysis), а не молчащий тумблер.
+    $faceVideo = Join-Path $env:TEMP "face.mp4"
+    if (Test-Path $faceVideo) {
+        Remove-Item (Join-Path $qaDir "face.json") -Force -ErrorAction SilentlyContinue
+        $p = Start-CatCut @{
+            CATCUT_QA = "1"
+            CATCUT_BOOT = "source=$faceVideo&autorun=analyze&qa=1&face=1"
+            CATCUT_START = "view=composition&tab=crop"
+        }
+        if ($p.HasExited) {
+            $problems += "CatCut не открыл ролик с лицом"
+        } else {
+            $faceJson = Join-Path $qaDir "face.json"
+            $deadline = (Get-Date).AddSeconds(240)
+            while (-not (Test-Path $faceJson) -and (Get-Date) -lt $deadline) {
+                Start-Sleep -Seconds 3
+                $p.Refresh()
+                if ($p.HasExited) { break }
+            }
+            if (-not (Test-Path $faceJson)) {
+                $problems += "детектор лиц не дал qa-дамп за 240 с"
+            } else {
+                try {
+                    $face = (Get-Content $faceJson -Raw) | ConvertFrom-Json
+                    "face: available=$($face.available) coverage=$($face.faceCoveragePct) points=$($face.points.Count)" | Add-Content (Join-Path $out "notes.txt")
+                    if (-not $face.available) {
+                        $problems += "детектор лиц недоступен на Windows"
+                    } elseif ($face.faceCoveragePct -le 0 -or $face.points.Count -lt 2) {
+                        $problems += "детектор лиц не нашёл лицо на тестовом ролике"
+                    }
+                } catch {
+                    $problems += "face.json не парсится: $($_.Exception.Message)"
+                }
+            }
+            Start-Sleep -Seconds 2
+            Save-Shot "12-face-tracking"
+            Stop-CatCut $p
+        }
+    } else {
+        $problems += "нет face.mp4 для проверки трекинга"
+    }
+
     # Проект автосохранился — берём самый свежий, чтобы открыть посты и отчёт.
     $projects = Join-Path $env:APPDATA "app.catcut\projects"
     $projectId = $null

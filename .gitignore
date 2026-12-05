@@ -24,6 +24,7 @@ app/src-tauri/resources/ffprobe.exe
 app/src-tauri/resources/yt-dlp
 app/src-tauri/resources/yt-dlp.exe
 app/src-tauri/resources/vision_scan
+app/src-tauri/resources/vision_win/
 app/src-tauri/resources/whisper/
 app/src-tauri/resources/whisper-cli
 app/src-tauri/resources/whisper-cli.exe

@@ -60,6 +60,21 @@ jobs:
       - name: Rust-тесты
         working-directory: app/src-tauri
         run: cargo test --release
+      - name: Детектор лиц (Windows)
+        shell: pwsh
+        run: |
+          dotnet publish tools/vision_scan_win -c Release -r win-x64 --self-contained true -o app/src-tauri/resources/vision_win
+          $exe = "app/src-tauri/resources/vision_win/vision_scan.exe"
+          if (-not (Test-Path $exe)) { throw "vision_scan.exe не собрался" }
+          "face scanner: $((Get-Item $exe).Length) bytes"
+      - name: Тестовое лицо для трекинга
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/opencv/opencv/4.x/samples/data/lena.jpg" -OutFile "$env:TEMP\lena.jpg"
+          $ff = "app/src-tauri/resources/ffmpeg.exe"
+          & $ff -hide_banner -loglevel error -y -loop 1 -i "$env:TEMP\lena.jpg" -t 12 -r 30 -vf "scale=640:640,format=yuv420p" -c:v libx264 -preset ultrafast "$env:TEMP\face.mp4"
+          if (-not (Test-Path "$env:TEMP\face.mp4")) { throw "face.mp4 не создан" }
+          "face.mp4: $((Get-Item "$env:TEMP\face.mp4").Length) bytes"
       - name: Установщик Windows
         run: npx --yes @tauri-apps/cli@2 build --config app/src-tauri/tauri.conf.json --bundles nsis
       - name: Смоук-прогон (анализ + рендер короткого клипа)
