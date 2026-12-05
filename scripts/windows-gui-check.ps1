@@ -167,6 +167,18 @@ try {
         if ($p.HasExited) { break }
     }
     if ($p.HasExited) { throw "CatCut упал во время анализа (код $($p.ExitCode))" }
+    $platformFile = Join-Path $qaDir "platform.json"
+    if (Test-Path $platformFile) {
+        try {
+            $plat = (Get-Content $platformFile -Raw) | ConvertFrom-Json
+            "platform: $($plat.platform) · mod=$($plat.mod)" | Add-Content (Join-Path $out "notes.txt")
+            if ($plat.mod -ne "Ctrl") { $problems += "на Windows подсказки показывают $($plat.mod), а не Ctrl" }
+        } catch {
+            $problems += "platform.json не парсится"
+        }
+    } else {
+        $problems += "нет platform.json: не проверить подсказки Ctrl"
+    }
     if (-not (Test-Path $analysis)) {
         $problems += "анализ не дошёл до qa-дампа за 180 с"
     } else {

@@ -16,6 +16,7 @@ import {
 import { CompositionPlayer, type CompositionPlayerHandle } from '@/components/CompositionPlayer';
 import { useSession } from '@/state';
 import { fmtClock, fmtScore, plural, resampleWaveform } from '@/lib/format';
+import { ZOOM_HINT, ZOOM_HINT_SHORT } from '@/lib/platform';
 import { cn } from '@/lib/utils';
 
 type DragMode = 'playhead' | 'in' | 'out' | null;
@@ -507,7 +508,7 @@ export function EditorView({
                   className={cn('chip', Math.abs(zoom - z) < 0.01 && 'on')}
                   style={{ height: 22, padding: '0 7px', fontSize: 10 }}
                   onClick={() => applyZoom(z)}
-                  title="Масштаб таймлайна (пинч на тачпаде или ⌘ + колесо)"
+                  title={`Масштаб таймлайна (${ZOOM_HINT})`}
                 >
                   {z}×
                 </button>
@@ -519,7 +520,7 @@ export function EditorView({
               ) : null}
             </div>
             <span className="sec-note" style={{ marginLeft: 'auto' }}>
-              Пробел · ←/→ · I/O · пинч — зум
+              Пробел · ←/→ · I/O · {ZOOM_HINT_SHORT} — зум
             </span>
           </div>
 

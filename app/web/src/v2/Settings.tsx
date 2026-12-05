@@ -8,6 +8,7 @@ import { fmtBytes } from '@/lib/format';
 import { DEMO } from '@/lib/demo';
 import { cn } from '@/lib/utils';
 import { ErrorReport } from './ErrorReport';
+import { IS_WIN as PLATFORM_WIN, MOD, MOD_ENTER, MOD_SHIFT, ZOOM_HINT_SHORT } from '@/lib/platform';
 import type { EncoderId } from '@/lib/settings';
 
 const IS_WIN =
@@ -210,6 +211,43 @@ export function SettingsStage() {
           <div className="sec-sub" style={{ marginTop: 8 }}>
             Действует на декодеры, склейку 50/50, субтитры, Whisper, анализ, прокси предпросмотра и
             трекинг лица.
+          </div>
+        </div>
+
+        <div className="sec">
+          <div className="sec-h">
+            <div className="sec-t">Горячие клавиши</div>
+            <span className="sec-note">{PLATFORM_WIN ? 'Windows' : 'macOS'}</span>
+          </div>
+          <div style={{ display: 'grid', gap: 6, marginTop: 4 }}>
+            <div className="kbd">
+              <kbd>{MOD}1</kbd>…<kbd>{MOD}7</kbd>
+              <span style={{ marginLeft: 6 }}>разделы (7 — настройки)</span>
+            </div>
+            <div className="kbd">
+              <kbd>{MOD}E</kbd>
+              <span style={{ marginLeft: 6 }}>экспорт</span>
+            </div>
+            <div className="kbd">
+              <kbd>{MOD_SHIFT}R</kbd>
+              <span style={{ marginLeft: 6 }}>отчёт об ошибке</span>
+            </div>
+            <div className="kbd">
+              <kbd>{MOD_ENTER}</kbd>
+              <span style={{ marginLeft: 6 }}>скопировать отчёт из поля</span>
+            </div>
+            <div className="kbd">
+              <kbd>Пробел</kbd>
+              <kbd>←</kbd>
+              <kbd>→</kbd>
+              <kbd>I</kbd>
+              <kbd>O</kbd>
+              <span style={{ marginLeft: 6 }}>монтаж</span>
+            </div>
+            <div className="kbd">
+              <kbd>{ZOOM_HINT_SHORT}</kbd>
+              <span style={{ marginLeft: 6 }}>зум таймлайна</span>
+            </div>
           </div>
         </div>
 

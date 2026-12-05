@@ -60,6 +60,7 @@ const SourceInspector = lazy(() =>
   import('./Source').then(m => ({ default: m.SourceInspector }))
 );
 import { useMomentFrame } from './useMomentFrame';
+import { MOD } from '@/lib/platform';
 import { TAG_LABELS, TAG_ORDER } from '@/lib/secondLibrary';
 import { calcSecondOffset, resolveClipHook, wrapHookLines } from '@/lib/export';
 import {
@@ -315,6 +316,14 @@ export function V2App() {
       const raw = await invoke<string>('boot_info').catch(() => null);
       if (!raw) return;
       const params = new URLSearchParams(raw);
+      if (params.get('qa') === '1') {
+        /* Проверка платформенных подсказок: на Windows в интерфейсе должен
+           быть Ctrl, а не ⌘. */
+        await invoke('qa_dump', {
+          name: 'platform',
+          body: JSON.stringify({ platform: navigator.platform, mod: MOD }),
+        }).catch(() => null);
+      }
       /* QA-диагностика: открыть сохранённый проект по id (для скриншотов и тестов). */
       const openId = params.get('project');
       if (openId) {
@@ -843,7 +852,7 @@ export function V2App() {
                   <button
                     key={step.id}
                     className={cn('step', isActive && 'active', isDone && 'done')}
-                    title={`${step.label} · ⌘${STEPS.findIndex(item => item.id === step.id) + 2}`}
+                    title={`${step.label} · ${MOD}${STEPS.findIndex(item => item.id === step.id) + 2}`}
                     onClick={() => {
                       setView(step.id);
                       if (

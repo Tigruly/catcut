@@ -16,6 +16,7 @@ import {
 import { CompositionPlayer, type CompositionPlayerHandle } from '@/components/CompositionPlayer';
 import { useSession } from '@/state';
 import { fmtClock, fmtScore, plural, resampleWaveform, scoreOf10 } from '@/lib/format';
+import { ZOOM_HINT } from '@/lib/platform';
 import { useMomentFrame } from './useMomentFrame';
 import type { Moment } from '@/types';
 import { cn } from '@/lib/utils';
@@ -770,7 +771,7 @@ function SourceMap({
           {waveform.length > 0 ? ' · реальная волна звука' : ''}
         </span>
         <div className="smap-tools">
-          <span className="smap-hint">пинч или ⌘ + колесо — зум · перетаскивание — сдвиг</span>
+          <span className="smap-hint">{ZOOM_HINT} — зум · перетаскивание — сдвиг</span>
           <button
             className="iconbtn sm"
             title="Отдалить"
