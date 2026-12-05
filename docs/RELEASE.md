@@ -6,6 +6,7 @@
 
 ## Файлы
 - `CatCut-1.0.10-macos-universal.dmg` — macOS 13+ (Apple Silicon и Intel).
+- `CatCut-1.0.10-macos-universal.zip` — macOS архивом.
 - `CatCut_1.0.10_x64-setup.exe` — Windows 10/11 x64.
 - `SHA256SUMS.txt` — контрольные суммы.
 
