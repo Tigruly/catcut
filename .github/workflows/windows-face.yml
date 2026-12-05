@@ -14,22 +14,15 @@ jobs:
       - name: Собрать детектор
         shell: pwsh
         run: dotnet publish tools/vision_scan_win -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o face-out
-      - name: Вырезать лицо из скриншота
+      - name: Тестовое лицо
         shell: pwsh
         run: |
-          Add-Type -AssemblyName System.Drawing
-          $src = [System.Drawing.Image]::FromFile("$PWD\docs\screens\tracking.jpg")
-          $rect = New-Object System.Drawing.Rectangle 460,170,300,420
-          $bmp = New-Object System.Drawing.Bitmap 300,420
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.DrawImage($src, (New-Object System.Drawing.Rectangle 0,0,300,420), $rect, [System.Drawing.GraphicsUnit]::Pixel)
-          $bmp.Save("$PWD\face.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
-          $g.Dispose(); $bmp.Dispose(); $src.Dispose()
-          "face.jpg: $((Get-Item face.jpg).Length) bytes"
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/opencv/opencv/4.x/samples/data/lena.jpg" -OutFile lena.jpg
+          "lena.jpg: $((Get-Item lena.jpg).Length) bytes"
       - name: Прогнать детектор
         shell: pwsh
         run: |
-          $out = & .\face-out\vision_scan.exe --faces-only face.jpg
+          $out = & .\face-out\vision_scan.exe --faces-only lena.jpg
           $out | Out-File face.json -Encoding utf8
           $out
           if (-not ($out -match '"faces":\[\{')) { throw "лицо не найдено" }
@@ -38,6 +31,6 @@ jobs:
         with:
           name: face-probe
           path: |
-            face.jpg
+            lena.jpg
             face.json
           if-no-files-found: warn
