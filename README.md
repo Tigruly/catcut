@@ -112,9 +112,9 @@ CatCut превращает подкасты, стримы, интервью и 
 установленного exe. Скриншоты прогона лежат в артефакте `catcut-windows-gui`.
 
 <p align="center">
-  <img src="docs/screens/windows.jpg" alt="CatCut на Windows: экран «Кадр» с честной подсказкой про авто-слежение" />
+  <img src="docs/screens/windows.jpg" alt="CatCut на Windows: авто-слежение за лицом через Windows.Media.FaceAnalysis" />
   <br />
-  <sub>Windows 1.0.7: экран «Кадр» — авто-слежение честно недоступно, кадр двигается ползунками</sub>
+  <sub>Windows 1.0.8: авто-слежение за лицом работает (Windows.Media.FaceAnalysis), лицо в кадре 100 %</sub>
 </p>
 
 ## 🐞 Обратная связь
