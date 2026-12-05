@@ -7,14 +7,45 @@ jobs:
   probe:
     runs-on: windows-latest
     steps:
-      - name: Кто мы и какой экран
+      - name: Экран и смена разрешения
         shell: pwsh
         run: |
-          whoami
-          query session
           Add-Type -AssemblyName System.Windows.Forms
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          "screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
+          "screen before: $($b.Width)x$($b.Height)"
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class Display {
+            [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Ansi)]
+            public struct DEVMODE {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string dmDeviceName;
+              public short dmSpecVersion; public short dmDriverVersion; public short dmSize; public short dmDriverExtra;
+              public int dmFields; public int dmPositionX; public int dmPositionY; public int dmDisplayOrientation; public int dmDisplayFixedOutput;
+              public short dmColor; public short dmDuplex; public short dmYResolution; public short dmTTOption; public short dmCollate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string dmFormName;
+              public short dmLogPixels; public int dmBitsPerPel; public int dmPelsWidth; public int dmPelsHeight;
+              public int dmDisplayFlags; public int dmDisplayFrequency;
+              public int dmICMMethod; public int dmICMIntent; public int dmMediaType; public int dmDitherType;
+              public int dmReserved1; public int dmReserved2; public int dmPanningWidth; public int dmPanningHeight;
+            }
+            [DllImport("user32.dll")] public static extern int ChangeDisplaySettings(ref DEVMODE devMode, int flags);
+          }
+"@
+          foreach ($size in @(@(1920,1080), @(1600,900), @(1280,1024))) {
+            $dm = New-Object Display+DEVMODE
+            $dm.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf($dm)
+            $dm.dmPelsWidth = $size[0]; $dm.dmPelsHeight = $size[1]
+            $dm.dmFields = 0x80000 -bor 0x100000
+            $r = [Display]::ChangeDisplaySettings([ref]$dm, 0)
+            "try $($size[0])x$($size[1]) -> $r"
+            Start-Sleep -Milliseconds 500
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            if ($b.Width -ge 1280) { break }
+          }
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          "screen after: $($b.Width)x$($b.Height)"
+          exit 0
       - name: Notepad и скриншот
         shell: pwsh
         run: |
@@ -30,6 +61,8 @@ jobs:
           $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $bmp.Save("$PWD\probe.png")
           "notepad alive: $(-not $p.HasExited)"
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          exit 0
       - uses: actions/upload-artifact@v4
         with:
           name: probe-screenshot
