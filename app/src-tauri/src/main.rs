@@ -6,6 +6,7 @@
 mod analyze;
 mod bench;
 mod commands;
+mod diagnostics;
 mod duration;
 mod export;
 mod facecrop;
@@ -16,7 +17,6 @@ mod media_server;
 mod platform;
 mod projects;
 mod publish;
-mod telegram;
 mod resources;
 mod selftest;
 mod subs;
@@ -70,7 +70,13 @@ fn main() {
 
     if args
         .iter()
-        .any(|arg| arg == "--selftest" || arg == "--url" || arg == "--help" || arg == "-h")
+        .any(|arg| {
+            arg == "--selftest"
+                || arg == "--url"
+                || arg == "--help"
+                || arg == "-h"
+                || arg == "--diagnostics"
+        })
     {
         std::process::exit(selftest::run(&args));
     }
@@ -88,6 +94,11 @@ fn run_app() -> Result<(), String> {
         // нужный экран — так снимаются скриншоты шести шагов без кликов.
         .setup(|app| {
             let _ = logging::init(&app.handle().clone());
+            /* Раньше отчёты уходили через встроенного бота, и токен лежал в
+               notify.json. Бота больше нет — удаляем старый файл с секретом. */
+            if let Ok(base) = app.path().app_data_dir() {
+                let _ = std::fs::remove_file(base.join("notify.json"));
+            }
             let log_handle = app.handle().clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(std::time::Duration::from_secs(300));
@@ -200,17 +211,13 @@ fn run_app() -> Result<(), String> {
             commands::analyze_face_crop,
             commands::qa_dump,
             commands::report_issue,
+            commands::logs_text,
+            commands::compose_posts,
             publish::publish_disconnect,
             publish::publish_upload,
             publish::publish_login_poll,
             publish::publish_login_start,
             publish::publish_status,
-            telegram::telegram_open_chat,
-            telegram::telegram_send_report,
-            telegram::telegram_find_chat,
-            telegram::telegram_set_token,
-            telegram::telegram_status,
-            telegram::telegram_test,
             commands::open_logs,
             commands::projects_list,
             commands::project_save,

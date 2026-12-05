@@ -28,6 +28,21 @@ pub fn report_issue(app: AppHandle, description: String) -> Result<logging::Repo
     logging::report(&app, &description)
 }
 
+/// Полные логи с шапкой о железе — для кнопки «Скопировать логи».
+#[tauri::command]
+pub fn logs_text() -> String {
+    logging::logs_bundle()
+}
+
+/// Пересобирает посты пачки по репликам каждого клипа.
+#[tauri::command]
+pub fn compose_posts(
+    clips: Vec<analyze::PostClip>,
+    cues: Vec<crate::subs::Cue>,
+) -> Vec<analyze::PostSuggestion> {
+    analyze::compose_posts(&clips, &cues)
+}
+
 /// Открывает папку с логами в Finder/Проводнике.
 #[tauri::command]
 pub fn open_logs(app: AppHandle) -> Result<String, String> {

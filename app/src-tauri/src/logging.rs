@@ -156,6 +156,53 @@ pub struct ReportResult {
     pub folder: String,
     pub files: Vec<String>,
     pub log_lines: usize,
+    /// Готовый текст для вставки в Telegram: описание, железо и хвост логов.
+    pub text: String,
+}
+
+/// Блок «Система» для отчёта — один и тот же в файле и в копируемом тексте.
+fn system_block() -> String {
+    crate::diagnostics::summary()
+}
+
+/// Полные логи вместе с шапкой о системе — для кнопки «Скопировать логи».
+pub fn logs_bundle() -> String {
+    let lines = snapshot();
+    format!(
+        "CatCut {} · логи {}\n\n{}\n\n── Логи ({} строк) ──\n{}\n",
+        env!("CARGO_PKG_VERSION"),
+        stamp(),
+        system_block(),
+        lines.len(),
+        lines.join("\n")
+    )
+}
+
+/// Компактный отчёт для чата: укладывается в лимит сообщения Telegram.
+pub fn report_text(description: &str) -> String {
+    compact_report(description, &snapshot())
+}
+
+fn compact_report(description: &str, logs: &[String]) -> String {
+    const LIMIT: usize = 3600;
+    let mut text = format!(
+        "CatCut {} · отчёт {}\n\n{}\n\n── Система ──\n{}\n\n── Логи (последние строки) ──\n",
+        env!("CARGO_PKG_VERSION"),
+        stamp(),
+        description,
+        system_block()
+    );
+    let tail: Vec<&String> = logs.iter().rev().take(40).collect();
+    for line in tail.into_iter().rev() {
+        text.push_str(line);
+        text.push('\n');
+    }
+    if text.chars().count() > LIMIT {
+        let mut truncated: String = text.chars().take(LIMIT).collect();
+        truncated.push_str("\n… (продолжение — в logs.txt)");
+        return truncated;
+    }
+    text
 }
 
 /// Собирает папку с отчётом: текст пользователя, лог и информация о системе.
@@ -164,6 +211,11 @@ pub fn report(app: &tauri::AppHandle, description: &str) -> Result<ReportResult,
         .path()
         .app_data_dir()
         .map_err(|e| format!("не удалось получить каталог данных: {e}"))?;
+    report_in(&base, description)
+}
+
+/// Версия без AppHandle — её удобно проверять тестом на временной папке.
+fn report_in(base: &Path, description: &str) -> Result<ReportResult, String> {
     let report_id = now_secs();
     let dir = base.join("reports").join(format!("report-{report_id}"));
     fs::create_dir_all(&dir).map_err(|e| format!("не удалось создать отчёт: {e}"))?;
@@ -187,26 +239,40 @@ pub fn report(app: &tauri::AppHandle, description: &str) -> Result<ReportResult,
     let lines = snapshot();
     fs::write(dir.join("logs.txt"), lines.join("\n") + "\n").map_err(|e| e.to_string())?;
 
-    let system = format!(
-        "version: {}\nappIdentifier: app.catcut\nos: {}\narch: {}\nthreads: {}\n",
-        env!("CARGO_PKG_VERSION"),
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0)
-    );
+    let system = format!("{}\n", system_block());
     fs::write(dir.join("system.txt"), system).map_err(|e| e.to_string())?;
 
+    let text = compact_report(text, &lines);
     log("warn", "report", &format!("собран отчёт {}", dir.display()));
     Ok(ReportResult {
         folder: dir.to_string_lossy().into_owned(),
         files: vec!["report.txt".into(), "logs.txt".into(), "system.txt".into()],
         log_lines: lines.len(),
+        text,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn report_folder_has_text_logs_and_system() {
+        let dir = std::env::temp_dir().join(format!("catcut-report-test-{}", now_secs()));
+        fs::create_dir_all(&dir).unwrap();
+        let result = report_in(&dir, "тестовое описание").unwrap();
+        let folder = Path::new(&result.folder);
+        assert!(folder.join("report.txt").is_file(), "нет report.txt");
+        assert!(folder.join("logs.txt").is_file(), "нет logs.txt");
+        assert!(folder.join("system.txt").is_file(), "нет system.txt");
+        let system = fs::read_to_string(folder.join("system.txt")).unwrap();
+        assert!(system.contains("CPU:"), "system={system}");
+        assert!(system.contains("GPU:"), "system={system}");
+        assert!(result.text.contains("тестовое описание"));
+        assert!(result.text.contains("── Система ──"));
+        assert!(result.text.contains("приложение: CatCut"));
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn civil_dates_are_correct() {

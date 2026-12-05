@@ -93,6 +93,12 @@ export const DEMO_TRANSCRIPT_LINES = [
   'этот клип собран из трёх дублей',
 ];
 
+export type ReportBundle = {
+  folder: string;
+  text: string;
+  logLines: number;
+};
+
 export type SessionValue = {
   source: Source | null;
   moments: Moment[];
@@ -140,8 +146,8 @@ export type SessionValue = {
   safe: boolean;
   notice: string | null;
   setNotice: (message: string | null) => void;
-  /** Сохраняет отчёт об ошибке (текст + логи + система) и возвращает путь. */
-  reportIssue: (description: string) => Promise<string | null>;
+  /** Сохраняет отчёт об ошибке (текст + логи + система) и отдаёт текст для чата. */
+  reportIssue: (description: string) => Promise<ReportBundle | null>;
   /** Открывает папку с логами. */
   openLogs: () => Promise<void>;
   outputDir: string | null;
