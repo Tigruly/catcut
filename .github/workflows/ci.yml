@@ -71,6 +71,22 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "selftest упал с кодом $LASTEXITCODE" }
           $log | Out-File -Encoding utf8 smoke.log
           Get-ChildItem "$env:TEMP\smoke-out" -Recurse | Select-Object FullName, Length
+      - name: GUI-прогон (Windows) и скриншоты
+        shell: pwsh
+        run: ./scripts/windows-gui-check.ps1
+      - name: Артефакты GUI
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catcut-windows-gui
+          path: gui-out/**
+          if-no-files-found: warn
+      - name: Проверка GUI-прогона
+        shell: pwsh
+        run: |
+          $status = Get-Content gui-out/status.txt -Raw
+          Write-Host $status
+          if ($status.Trim() -notlike "PASS*") { throw "GUI-прогон Windows не прошёл" }
       - name: Артефакты
         uses: actions/upload-artifact@v4
         with:
