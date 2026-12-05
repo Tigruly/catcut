@@ -210,6 +210,7 @@ fn run_app() -> Result<(), String> {
             telegram::telegram_find_chat,
             telegram::telegram_set_token,
             telegram::telegram_status,
+            telegram::telegram_test,
             commands::open_logs,
             commands::projects_list,
             commands::project_save,

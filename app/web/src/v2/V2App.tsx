@@ -2737,6 +2737,25 @@ export function V2App() {
                     >
                       Найти чат
                     </button>
+                    <button
+                      className="btn"
+                      title="Отправить короткое сообщение для проверки связи"
+                      onClick={() => {
+                        setTgBusy(true);
+                        setTgMessage(null);
+                        void invoke<string>('telegram_test')
+                          .then(res => {
+                            setTgBusy(false);
+                            setTgMessage(res ? `Проверка: ${res}` : 'Отправлено');
+                          })
+                          .catch(e => {
+                            setTgBusy(false);
+                            setTgMessage(String(e).replace(/^Error:\s*/, ''));
+                          });
+                      }}
+                    >
+                      Проверить связь
+                    </button>
                   </div>
                 ) : (
                   <>

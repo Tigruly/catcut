@@ -327,6 +327,39 @@ pub fn telegram_send_report(
     })
 }
 
+/// Проверка связи: отправляет короткое сообщение и возвращает message_id.
+#[tauri::command]
+pub fn telegram_test(app: tauri::AppHandle) -> Result<String, String> {
+    let path = config_path(&app)?;
+    let mut config = load(&path);
+    if config.bot_token.trim().is_empty() {
+        return Err("сначала укажите токен бота".to_string());
+    }
+    if config.chat_id.is_none() {
+        let updates = get_json(&config.bot_token, "getUpdates?limit=100&timeout=0")?;
+        config.chat_id = find_chat_id(&updates, &config.target);
+        if config.chat_id.is_none() {
+            return Err(format!(
+                "не нашёл @{}: попросите написать боту /start и повторите",
+                config.target
+            ));
+        }
+        save(&path, &config)?;
+    }
+    let chat_id = config.chat_id.unwrap_or_default();
+    let id = send_message(
+        &config.bot_token,
+        chat_id,
+        &format!(
+            "✅ CatCut: связь есть. Версия {}, система {}/{}",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ),
+    )?;
+    Ok(format!("Отправлено @{} · message_id {id}", config.target))
+}
+
 /// Открывает чат с получателем отчётов (если отправка не настроена).
 #[tauri::command]
 pub fn telegram_open_chat(app: tauri::AppHandle) -> Result<(), String> {
