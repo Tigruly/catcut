@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -172,6 +172,110 @@ fn trajectory_key(
     )
 }
 
+/// Дисковый кэш траекторий: перезапуск приложения не должен заново гонять
+/// ffmpeg и детектор по тем же кадрам.
+const FACE_CACHE_VERSION: u32 = 1;
+const FACE_CACHE_DAYS: u64 = 3;
+
+fn face_cache_dir() -> PathBuf {
+    let dir = std::env::temp_dir().join("catcut-trajectories");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+fn face_disk_key(
+    input: &Path,
+    start: f64,
+    duration: f64,
+    smooth_pct: f64,
+    dead_zone_pct: f64,
+    slot_aspect: f64,
+    zoom_pct: f64,
+) -> Option<String> {
+    use std::hash::{Hash, Hasher};
+    let meta = fs::metadata(input).ok()?;
+    let stamp = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|age| age.as_secs())
+        .unwrap_or(0);
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    FACE_CACHE_VERSION.hash(&mut hasher);
+    input.to_string_lossy().hash(&mut hasher);
+    meta.len().hash(&mut hasher);
+    stamp.hash(&mut hasher);
+    start.to_bits().hash(&mut hasher);
+    duration.to_bits().hash(&mut hasher);
+    smooth_pct.to_bits().hash(&mut hasher);
+    dead_zone_pct.to_bits().hash(&mut hasher);
+    slot_aspect.to_bits().hash(&mut hasher);
+    zoom_pct.to_bits().hash(&mut hasher);
+    Some(format!("{:016x}", hasher.finish()))
+}
+
+fn face_cache_enabled() -> bool {
+    std::env::var_os("CATCUT_NO_FACE_CACHE").is_none()
+}
+
+fn load_face_cache(key: &str) -> Option<FaceTrajectory> {
+    if !face_cache_enabled() {
+        return None;
+    }
+    let path = face_cache_dir().join(format!("{key}.json"));
+    let raw = match fs::read_to_string(&path) {
+        Ok(raw) => raw,
+        Err(error) => {
+            /* Файла ещё нет — это нормальный первый проход, не шумим в логах. */
+            if error.kind() != std::io::ErrorKind::NotFound {
+                crate::logging::log(
+                    "warn",
+                    "face",
+                    &format!("кэш {}: {error}", path.display()),
+                );
+            }
+            return None;
+        }
+    };
+    match serde_json::from_str::<FaceTrajectory>(&raw) {
+        Ok(value) => Some(value),
+        Err(error) => {
+            crate::logging::log("warn", "face", &format!("кэш {key} не разобран: {error}"));
+            None
+        }
+    }
+}
+
+fn save_face_cache(key: &str, trajectory: &FaceTrajectory) {
+    if !face_cache_enabled() || !trajectory.available {
+        return;
+    }
+    let dir = face_cache_dir();
+    if let Ok(raw) = serde_json::to_string(trajectory) {
+        let _ = fs::write(dir.join(format!("{key}.json")), raw);
+    }
+    prune_face_cache(&dir);
+}
+
+fn prune_face_cache(dir: &Path) {
+    let now = SystemTime::now();
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let stale = entry
+            .metadata()
+            .ok()
+            .and_then(|meta| meta.modified().ok())
+            .and_then(|modified| now.duration_since(modified).ok())
+            .map(|age| age.as_secs() > FACE_CACHE_DAYS * 86_400)
+            .unwrap_or(false);
+        if stale {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// Трек одного лица через кадры: позиция, размер и активность губ.
 #[derive(Clone, Debug)]
 struct FaceTrack {
@@ -281,8 +385,27 @@ pub fn analyze_clip_for_slot(
         .and_then(|guard| guard.get(&key).cloned())
     {
         progress(1.0);
+        crate::logging::log("info", "face", "траектория из памяти");
         return Ok(hit);
     }
+    let disk_key = face_disk_key(
+        input,
+        start,
+        duration,
+        smooth_pct,
+        dead_zone_pct,
+        slot_aspect,
+        zoom_pct,
+    );
+    if let Some(hit) = disk_key.as_deref().and_then(load_face_cache) {
+        if let Ok(mut guard) = trajectory_cache().lock() {
+            guard.insert(key.clone(), hit.clone());
+        }
+        progress(1.0);
+        crate::logging::log("info", "face", "траектория из дискового кэша");
+        return Ok(hit);
+    }
+    let started = Instant::now();
     let trajectory = analyze_clip_uncached(
         tc,
         input,
@@ -300,6 +423,20 @@ pub fn analyze_clip_for_slot(
         }
         guard.insert(key, trajectory.clone());
     }
+    if let Some(key) = disk_key.as_deref() {
+        save_face_cache(key, &trajectory);
+    }
+    crate::logging::log(
+        "info",
+        "face",
+        &format!(
+            "трекинг {:.1}s · кадров {} · лицо {:.0}% · центр {:.0}%",
+            started.elapsed().as_secs_f64(),
+            trajectory.points.len(),
+            trajectory.face_coverage_pct,
+            trajectory.avg_x_percent
+        ),
+    );
     Ok(trajectory)
 }
 
@@ -447,7 +584,12 @@ fn scan_frames_parallel(
 ) -> Result<Vec<VisionScanItem>, String> {
     /* На Windows сканер — .NET-приложение: два процесса уже заметно едят
        память на слабых ноутбуках, а кадров редко больше 150. */
-    let max_workers = if cfg!(windows) { 2 } else { 4 };
+    let max_workers = if cfg!(windows) {
+        /* На коротком клипе второй .NET-процесс дороже, чем экономия. */
+        if frames.len() <= 48 { 1 } else { 2 }
+    } else {
+        4
+    };
     let workers = frames.len().clamp(1, max_workers);
     let chunk_size = ((frames.len() + workers - 1) / workers).max(1);
     let mut handles = Vec::new();
@@ -714,6 +856,43 @@ pub fn ffmpeg_crop_x_expr(points: &[CropPoint], out_w: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn face_disk_key_tracks_file_changes() {
+        let dir = std::env::temp_dir().join(format!("catcut-face-key-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("clip.mp4");
+        fs::write(&file, b"one").unwrap();
+        let first = face_disk_key(&file, 0.0, 6.0, 70.0, 8.0, 0.5625, 100.0).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        fs::write(&file, b"two-two").unwrap();
+        let second = face_disk_key(&file, 0.0, 6.0, 70.0, 8.0, 0.5625, 100.0).unwrap();
+        assert_ne!(first, second, "смена файла должна менять ключ кэша");
+        let other = face_disk_key(&file, 1.0, 6.0, 70.0, 8.0, 0.5625, 100.0).unwrap();
+        assert_ne!(second, other, "другой старт — другой ключ");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn face_disk_cache_roundtrip() {
+        let key = format!("test-{}", std::process::id());
+        let trajectory = FaceTrajectory {
+            points: vec![
+                CropPoint { t: 0.0, x_percent: 48.0, detected: true },
+                CropPoint { t: 1.0, x_percent: 52.0, detected: true },
+            ],
+            avg_x_percent: 50.0,
+            face_coverage_pct: 100.0,
+            max_speed_pct_per_sec: 4.0,
+            jumps: 0,
+            available: true,
+        };
+        save_face_cache(&key, &trajectory);
+        let loaded = load_face_cache(&key).expect("кэш должен прочитаться");
+        assert_eq!(loaded.points.len(), 2);
+        assert!((loaded.avg_x_percent - 50.0).abs() < 0.01);
+        let _ = fs::remove_file(face_cache_dir().join(format!("{key}.json")));
+    }
 
     #[test]
     fn dead_zone_holds_and_cuts_snap_quickly() {

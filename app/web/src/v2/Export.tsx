@@ -730,12 +730,35 @@ export function ExportInspector() {
 
 function ClipThumb({ moment, exported }: { moment: Moment; exported: boolean }) {
   const s = useSession();
+  /* Кадр просим только когда миниатюра реально видна: очередь из 20 клипов
+     больше не запускает 20 ffmpeg-вызовов при открытии экспорта. */
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '120px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   const frame = useMomentFrame(
-    s.source?.path ?? null,
+    visible ? (s.source?.path ?? null) : null,
     moment.start + Math.min(1.5, moment.duration / 3)
   );
   return (
-    <div className="exp-thumb">
+    <div className="exp-thumb" ref={ref}>
       {frame ? (
         <img src={frame} alt="" loading="lazy" />
       ) : (

@@ -191,6 +191,10 @@ fn run_app() -> Result<(), String> {
                 let mut last_aux: Option<String> = None;
                 loop {
                     let snap = commands::job_snapshot();
+                    let aux = commands::aux_status();
+                    /* В простое не будим поток 8 раз в секунду: замеры и скрытые
+                       экраны не должны жечь батарею. */
+                    let idle = snap.is_none() && aux.is_none();
                     let encoded = snap.as_ref().and_then(|s| serde_json::to_string(s).ok());
                     if encoded != last {
                         if let Some(job) = snap {
@@ -198,19 +202,18 @@ fn run_app() -> Result<(), String> {
                         }
                         last = encoded;
                     }
-                    let aux = commands::aux_status();
                     let aux_encoded = serde_json::to_string(&aux).ok();
                     if aux_encoded != last_aux {
                         let _ = job_handle.emit("aux:update", aux);
                         last_aux = aux_encoded;
                     }
-                    std::thread::sleep(std::time::Duration::from_millis(120));
+                    std::thread::sleep(std::time::Duration::from_millis(if idle { 450 } else { 120 }));
                 }
             });
             let stats_handle = app.handle().clone();
             std::thread::spawn(move || loop {
                 let _ = stats_handle.emit("stats:update", crate::resources::stats());
-                std::thread::sleep(std::time::Duration::from_secs(2));
+                std::thread::sleep(std::time::Duration::from_secs(3));
             });
             /* Окно могли свернуть/закрыть в прошлой сессии: показываем и
                возвращаем нормальный размер, иначе macOS восстановит пустую полосу. */
