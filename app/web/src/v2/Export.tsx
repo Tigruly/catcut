@@ -38,6 +38,14 @@ import { HookBadge, LiveCaption } from './V2App';
 import { PostsDialog } from './PostsDialog';
 import { useMomentFrame } from './useMomentFrame';
 
+const IS_WIN =
+  typeof navigator !== 'undefined' && /win/i.test(navigator.platform || navigator.userAgent);
+
+/** Куда CatCut пишет по умолчанию — та же логика, что в export.rs. */
+function defaultOutputRoot(): string {
+  return IS_WIN ? '~/Videos/CatCut' : '~/Movies/CatCut';
+}
+
 const PLATFORMS: { id: string; label: string; note: string; format: Format }[] = [
   { id: 'tiktok', label: 'TikTok', note: '9:16 · 1080×1920', format: '9:16' },
   { id: 'reels', label: 'Reels', note: '9:16 · 1080×1920', format: '9:16' },
@@ -460,8 +468,7 @@ export function ExportStage({
                   style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                 >
                   {s.exportState.folder ??
-                    s.outputDir ??
-                    `~/Movies/CatCut/${s.settings.project || 'проект'}/`}
+                    s.outputDir ?? `${defaultOutputRoot()}/${s.settings.project || 'проект'}/`}
                 </span>
               </div>
             </div>

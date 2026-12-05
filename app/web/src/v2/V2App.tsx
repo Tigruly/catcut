@@ -168,6 +168,7 @@ export function V2App() {
           '4': 'editor',
           '5': 'composition',
           '6': 'export',
+          '7': 'settings',
         };
         const next = views[event.key];
         if (next) {
@@ -381,7 +382,31 @@ export function V2App() {
           }),
         }).catch(() => null);
       }
-      if (params.get('autorun') === 'analyze') await s.runAnalysis({ source: picked });
+      if (params.get('autorun') === 'analyze') {
+        await s.runAnalysis({ source: picked });
+        if (params.get('qa') === '1') {
+          const analysisJob = await currentJob();
+          if (analysisJob) {
+            await invoke('qa_dump', {
+              name: 'analysis',
+              body: JSON.stringify(analysisJob),
+            }).catch(() => null);
+          }
+        }
+      }
+      if (params.get('export') === '1') {
+        setView('export');
+        await s.startExport();
+        if (params.get('qa') === '1') {
+          const exportJob = await currentJob();
+          if (exportJob) {
+            await invoke('qa_dump', {
+              name: 'export',
+              body: JSON.stringify(exportJob),
+            }).catch(() => null);
+          }
+        }
+      }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

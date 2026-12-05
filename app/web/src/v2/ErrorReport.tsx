@@ -111,6 +111,7 @@ export function ErrorReport({
 
       <textarea
         className="report-text err-text"
+        autoFocus
         rows={compact ? 3 : 4}
         value={text}
         placeholder="Что случилось: шаги, что ожидали, что получилось. Можно коротко."

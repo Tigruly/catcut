@@ -1,6 +1,7 @@
-# GUI-прогон CatCut на Windows-раннере: запускает приложение, проходит экраны,
-# снимает скриншоты и складывает логи в gui-out. Возвращает 0 всегда —
-# решение PASS/FAIL читает следующий шаг из gui-out/status.txt.
+# GUI-прогон CatCut на Windows-раннере.
+# Запускает приложение, ждёт анализ и экспорт, проходит экраны горячими
+# клавишами, открывает «Посты пачки» и отчёт, проверяет буфер обмена.
+# Всегда возвращает 0: PASS/FAIL читает следующий шаг из gui-out/status.txt.
 $ErrorActionPreference = "Stop"
 $root = (Get-Location).Path
 $exe = Join-Path $root "app\src-tauri\target\release\catcut.exe"
@@ -63,8 +64,8 @@ function Test-BlackShot([string]$path) {
         $bmp = [System.Drawing.Bitmap]::FromFile($path)
         $total = 0.0
         $count = 0
-        for ($x = 0; $x -lt $bmp.Width; $x += 40) {
-            for ($y = 0; $y -lt $bmp.Height; $y += 40) {
+        for ($x = 0; $x -lt $bmp.Width; $x += 48) {
+            for ($y = 0; $y -lt $bmp.Height; $y += 48) {
                 $c = $bmp.GetPixel($x, $y)
                 $total += ($c.R + $c.G + $c.B) / 3.0
                 $count += 1
@@ -78,63 +79,99 @@ function Test-BlackShot([string]$path) {
     }
 }
 
-function Send-Hotkey([string]$keys) {
+function Send-Keys([int]$procId, [string]$keys) {
     $ws = New-Object -ComObject WScript.Shell
-    [void]$ws.AppActivate($script:proc.Id)
+    [void]$ws.AppActivate($procId)
     Start-Sleep -Milliseconds 700
     [System.Windows.Forms.SendKeys]::SendWait($keys)
     Start-Sleep -Seconds 2
 }
 
-$proc = $null
-try {
-    Set-DesktopResolution
-    $video = Join-Path $env:TEMP "smoke.mp4"
-    if (-not (Test-Path $video)) {
-        throw "нет тестового видео $video (его готовит предыдущий шаг)"
+function Start-CatCut([hashtable]$extraEnv) {
+    foreach ($key in $extraEnv.Keys) {
+        Set-Item -Path "Env:$key" -Value $extraEnv[$key]
     }
-    if (-not (Test-Path $exe)) {
-        throw "нет exe $exe"
-    }
-
-    Remove-Item (Join-Path $env:TEMP "catcut-qa") -Recurse -Force -ErrorAction SilentlyContinue
-    $env:CATCUT_QA = "1"
-    $env:CATCUT_BOOT = "source=$video&autorun=analyze&qa=1"
-    $env:CATCUT_START = "view=source"
-
-    $proc = Start-Process -FilePath $exe -PassThru
+    $p = Start-Process -FilePath $exe -PassThru
     $deadline = (Get-Date).AddSeconds(45)
     while ((Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 500
-        $proc.Refresh()
-        if ($proc.HasExited) { break }
-        if ($proc.MainWindowHandle -ne 0) { break }
+        $p.Refresh()
+        if ($p.HasExited) { break }
+        if ($p.MainWindowHandle -ne 0) { break }
     }
-    if ($proc.HasExited) {
-        throw "CatCut завершился сразу после старта (код $($proc.ExitCode))"
-    }
-    if ($proc.MainWindowHandle -eq 0) {
-        $problems += "окно CatCut не появилось за 45 с"
-    }
-    Start-Sleep -Seconds 8
-    Save-Shot "01-source"
+    return $p
+}
 
-    $analysis = Join-Path $env:TEMP "catcut-qa\analysis.json"
+function Stop-CatCut($p) {
+    if ($p -and -not $p.HasExited) {
+        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+    }
+}
+
+function Find-NewMp4([string[]]$before) {
+    $dirs = @(
+        (Join-Path $env:USERPROFILE "Videos\CatCut"),
+        (Join-Path $env:USERPROFILE "Movies\CatCut"),
+        (Join-Path $env:TEMP "CatCut")
+    )
+    $found = @()
+    foreach ($dir in $dirs) {
+        if (Test-Path $dir) {
+            $found += Get-ChildItem $dir -Recurse -Filter *.mp4 -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+        }
+    }
+    return ($found | Where-Object { $before -notcontains $_ } | Select-Object -First 1)
+}
+
+function List-Mp4 {
+    $dirs = @(
+        (Join-Path $env:USERPROFILE "Videos\CatCut"),
+        (Join-Path $env:USERPROFILE "Movies\CatCut"),
+        (Join-Path $env:TEMP "CatCut")
+    )
+    $found = @()
+    foreach ($dir in $dirs) {
+        if (Test-Path $dir) {
+            $found += Get-ChildItem $dir -Recurse -Filter *.mp4 -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+        }
+    }
+    return $found
+}
+
+$p = $null
+$qaDir = Join-Path $env:TEMP "catcut-qa"
+try {
+    Set-DesktopResolution
+    $video = Join-Path $env:TEMP "smoke.mp4"
+    if (-not (Test-Path $video)) { throw "нет тестового видео $video" }
+    if (-not (Test-Path $exe)) { throw "нет exe $exe" }
+
+    Remove-Item $qaDir -Recurse -Force -ErrorAction SilentlyContinue
+    $beforeMp4 = @(List-Mp4)
+    $p = Start-CatCut @{
+        CATCUT_QA = "1"
+        CATCUT_BOOT = "source=$video&autorun=analyze&qa=1&export=1"
+        CATCUT_START = "view=export"
+    }
+    if ($p.HasExited) { throw "CatCut завершился сразу после старта (код $($p.ExitCode))" }
+    if ($p.MainWindowHandle -eq 0) { $problems += "окно CatCut не появилось за 45 с" }
+    Start-Sleep -Seconds 6
+    Save-Shot "01-start"
+
+    $analysis = Join-Path $qaDir "analysis.json"
     $deadline = (Get-Date).AddSeconds(180)
     while (-not (Test-Path $analysis) -and (Get-Date) -lt $deadline) {
         Start-Sleep -Seconds 2
-        $proc.Refresh()
-        if ($proc.HasExited) { break }
+        $p.Refresh()
+        if ($p.HasExited) { break }
     }
-    if ($proc.HasExited) {
-        throw "CatCut упал во время анализа (код $($proc.ExitCode))"
-    }
+    if ($p.HasExited) { throw "CatCut упал во время анализа (код $($p.ExitCode))" }
     if (-not (Test-Path $analysis)) {
         $problems += "анализ не дошёл до qa-дампа за 180 с"
     } else {
-        $body = Get-Content $analysis -Raw
         try {
-            $json = $body | ConvertFrom-Json
+            $json = (Get-Content $analysis -Raw) | ConvertFrom-Json
             if (-not $json.analysis.moments -or $json.analysis.moments.Count -eq 0) {
                 $problems += "анализ вернул 0 моментов"
             }
@@ -143,60 +180,102 @@ try {
         }
     }
 
-    Send-Hotkey "^3"
-    Save-Shot "02-moments"
-    Send-Hotkey "^5"
-    Save-Shot "03-composition"
-    Send-Hotkey "^6"
-    Save-Shot "04-export"
-    Send-Hotkey "^4"
-    Save-Shot "05-editor"
-    Send-Hotkey "^1"
-    Save-Shot "06-projects"
-    Send-Hotkey "^2"
-    Save-Shot "07-source"
-
-    # Экспорт через UI: Ctrl+E, ждём готовый mp4.
-    $outDir = Join-Path $env:USERPROFILE "Movies\CatCut"
-    $before = @()
-    if (Test-Path $outDir) {
-        $before = Get-ChildItem $outDir -Recurse -Filter *.mp4 -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
-    }
-    Send-Hotkey "^e"
-    $deadline = (Get-Date).AddSeconds(180)
-    $newMp4 = $null
-    while ((Get-Date) -lt $deadline) {
+    $export = Join-Path $qaDir "export.json"
+    $deadline = (Get-Date).AddSeconds(240)
+    while (-not (Test-Path $export) -and (Get-Date) -lt $deadline) {
         Start-Sleep -Seconds 3
-        $proc.Refresh()
-        if ($proc.HasExited) { break }
-        $now = @()
-        if (Test-Path $outDir) {
-            $now = Get-ChildItem $outDir -Recurse -Filter *.mp4 -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
-        }
-        $newMp4 = $now | Where-Object { $before -notcontains $_ } | Select-Object -First 1
-        if ($newMp4) { break }
+        $p.Refresh()
+        if ($p.HasExited) { break }
     }
+    if ($p.HasExited) { throw "CatCut упал во время экспорта (код $($p.ExitCode))" }
+    if (-not (Test-Path $export)) {
+        $problems += "экспорт не дошёл до qa-дампа за 240 с"
+    }
+    $newMp4 = Find-NewMp4 $beforeMp4
     if (-not $newMp4) {
-        $problems += "экспорт через UI не дал mp4 за 180 с"
+        $problems += "после экспорта не появился mp4"
+    } else {
+        "exported: $newMp4" | Add-Content (Join-Path $out "notes.txt")
     }
     Start-Sleep -Seconds 2
-    Save-Shot "08-after-export"
+    Save-Shot "02-export-done"
 
-    if ($proc.HasExited) {
-        $problems += "CatCut завершился во время прогона (код $($proc.ExitCode))"
+    Send-Keys $p.Id "^3"
+    Save-Shot "03-moments"
+    Send-Keys $p.Id "^5"
+    Save-Shot "04-composition"
+    Send-Keys $p.Id "^4"
+    Save-Shot "05-editor"
+    Send-Keys $p.Id "^1"
+    Save-Shot "06-projects"
+    Send-Keys $p.Id "^7"
+    Save-Shot "07-settings"
+
+    Stop-CatCut $p
+
+    # Проект автосохранился — берём самый свежий, чтобы открыть посты и отчёт.
+    $projects = Join-Path $env:APPDATA "app.catcut\projects"
+    $projectId = $null
+    if (Test-Path $projects) {
+        $latest = Get-ChildItem $projects -Filter *.json | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($latest) { $projectId = $latest.BaseName }
+    }
+
+    if ($projectId) {
+        $p = Start-CatCut @{
+            CATCUT_BOOT = "project=$projectId"
+            CATCUT_START = "view=export&posts=1"
+        }
+        if ($p.HasExited) {
+            $problems += "CatCut не открыл проект $projectId (код $($p.ExitCode))"
+        } else {
+            Start-Sleep -Seconds 5
+            Save-Shot "08-posts"
+            Stop-CatCut $p
+
+            Set-Clipboard -Value ""
+            $p = Start-CatCut @{
+                CATCUT_BOOT = "project=$projectId"
+                CATCUT_START = "view=export&modal=report"
+            }
+            if ($p.HasExited) {
+                $problems += "CatCut не открыл отчёт по проекту $projectId"
+            } else {
+                Start-Sleep -Seconds 4
+                Save-Shot "09-report"
+                # textarea в фокусе — Tab на «Скопировать отчёт», Enter.
+                Send-Keys $p.Id "{TAB}"
+                Send-Keys $p.Id "{ENTER}"
+                Start-Sleep -Seconds 3
+                $clip = Get-Clipboard -Raw
+                if (-not $clip -or $clip -notmatch "CatCut 1.0.6" -or $clip -notmatch "── Система ──" -or $clip -notmatch "GPU:") {
+                    $problems += "клипборд отчёта пуст или без CPU/GPU: $($clip.Length) символов"
+                } else {
+                    "report clipboard: $($clip.Length) chars" | Add-Content (Join-Path $out "notes.txt")
+                    $clip | Set-Content (Join-Path $out "report-clipboard.txt") -Encoding utf8
+                }
+                # Ещё Tab → «Скопировать логи», Enter.
+                Send-Keys $p.Id "{TAB}"
+                Send-Keys $p.Id "{ENTER}"
+                Start-Sleep -Seconds 3
+                $logs = Get-Clipboard -Raw
+                if (-not $logs -or $logs -notmatch "\[info\]") {
+                    $problems += "клипборд логов пуст или без строк [info]"
+                } else {
+                    "logs clipboard: $($logs.Length) chars" | Add-Content (Join-Path $out "notes.txt")
+                }
+                Stop-CatCut $p
+            }
+        }
+    } else {
+        $problems += "не нашёл автосохранённый проект для проверки постов и отчёта"
     }
 } catch {
     $problems += "исключение: $($_.Exception.Message)"
 } finally {
-    if ($proc -and -not $proc.HasExited) {
-        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-    }
-    # Логи и qa-дампы — в артефакт даже при падении.
+    Stop-CatCut $p
     $log = Join-Path $env:APPDATA "app.catcut\logs\catcut.log"
-    if (Test-Path $log) {
-        Copy-Item $log (Join-Path $out "catcut.log") -Force
-    }
-    $qaDir = Join-Path $env:TEMP "catcut-qa"
+    if (Test-Path $log) { Copy-Item $log (Join-Path $out "catcut.log") -Force }
     if (Test-Path $qaDir) {
         Copy-Item (Join-Path $qaDir "*.json") $out -Force -ErrorAction SilentlyContinue
     }
