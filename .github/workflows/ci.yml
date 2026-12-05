@@ -49,6 +49,13 @@ jobs:
 
           Invoke-WebRequest -Headers $headers "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin" -OutFile app/src-tauri/resources/models/ggml-small-q5_1.bin
           Get-ChildItem app/src-tauri/resources -Recurse | Select-Object FullName, Length | Format-Table
+      - name: Детектор лиц (Windows)
+        shell: pwsh
+        run: |
+          dotnet publish tools/vision_scan_win -c Release -r win-x64 --self-contained true -o app/src-tauri/resources/vision_win
+          $exe = "app/src-tauri/resources/vision_win/vision_scan.exe"
+          if (-not (Test-Path $exe)) { throw "vision_scan.exe не собрался" }
+          "face scanner: $((Get-Item $exe).Length) bytes"
       - name: Фронтенд
         working-directory: app/web
         run: |
@@ -60,13 +67,6 @@ jobs:
       - name: Rust-тесты
         working-directory: app/src-tauri
         run: cargo test --release
-      - name: Детектор лиц (Windows)
-        shell: pwsh
-        run: |
-          dotnet publish tools/vision_scan_win -c Release -r win-x64 --self-contained true -o app/src-tauri/resources/vision_win
-          $exe = "app/src-tauri/resources/vision_win/vision_scan.exe"
-          if (-not (Test-Path $exe)) { throw "vision_scan.exe не собрался" }
-          "face scanner: $((Get-Item $exe).Length) bytes"
       - name: Тестовое лицо для трекинга
         shell: pwsh
         run: |
