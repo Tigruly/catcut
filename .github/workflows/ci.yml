@@ -139,13 +139,17 @@ jobs:
           $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notmatch "uninstall" } | Select-Object -First 1
           if (-not $exe) { throw "в $dir нет exe" }
           "installed: $($exe.FullName) $($exe.Length) bytes"
-          $diag = & $exe.FullName --diagnostics
-          $diag | Out-File -Encoding utf8 installed-diag.txt
-          if (-not ($diag -match "CatCut \d+\.\d+\.\d+")) { throw "установленная версия не определилась" }
-          if (-not ($diag -match "GPU:")) { throw "установленного exe нет GPU в диагностике" }
-          & $exe.FullName --selftest "$env:TEMP\smoke.mp4" --top 1 --index 0 --outdir "$env:TEMP\installed-out" 2>&1 | Tee-Object -Variable installedLog
-          $installedLog | Out-File -Encoding utf8 installed-smoke.log
-          if ($LASTEXITCODE -ne 0) { throw "установленный exe не прошёл selftest: $LASTEXITCODE" }
+          # GUI-подсистема не отдаёт stdout в пайп PowerShell — читаем через редирект.
+          $diagProc = Start-Process -FilePath $exe.FullName -ArgumentList "--diagnostics" -NoNewWindow -Wait -PassThru -RedirectStandardOutput installed-diag.txt -RedirectStandardError installed-diag.err.txt
+          if ($diagProc.ExitCode -ne 0) { throw "установленный exe упал с кодом $($diagProc.ExitCode)" }
+          $diag = Get-Content installed-diag.txt -Raw
+          $diag | Select-Object -First 1
+          if (-not ($diag -match "CatCut \d+\.\d+\.\d+")) { throw "в диагностике установленного exe нет версии" }
+          if (-not ($diag -match "CPU:")) { throw "нет CPU в диагностике установленного exe" }
+          if (-not ($diag -match "GPU:")) { throw "нет GPU в диагностике установленного exe" }
+          $selftestArgs = "--selftest `"$env:TEMP\smoke.mp4`" --top 1 --index 0 --outdir `"$env:TEMP\installed-out`""
+          $smokeProc = Start-Process -FilePath $exe.FullName -ArgumentList $selftestArgs -NoNewWindow -Wait -PassThru -RedirectStandardOutput installed-smoke.log -RedirectStandardError installed-smoke.err.txt
+          if ($smokeProc.ExitCode -ne 0) { throw "установленный exe не прошёл selftest: $($smokeProc.ExitCode)" }
           $clip = Get-ChildItem "$env:TEMP\installed-out" -Recurse -Filter *.mp4 | Select-Object -First 1
           if (-not $clip) { throw "установленный exe не сделал mp4" }
           "installed clip: $($clip.Length) bytes"

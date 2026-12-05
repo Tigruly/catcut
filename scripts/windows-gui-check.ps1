@@ -265,6 +265,37 @@ try {
                     "logs clipboard: $($logs.Length) chars" | Add-Content (Join-Path $out "notes.txt")
                 }
                 Stop-CatCut $p
+
+                # Маленькое окно (как на 1366x768 ноутбуке): интерфейс не должен
+                # разваливаться, а окно — вылезать за экран.
+                $p = Start-CatCut @{
+                    CATCUT_BOOT = "project=$projectId"
+                    CATCUT_START = "view=composition"
+                    CATCUT_WINDOW = "1100x700"
+                }
+                if ($p.HasExited) {
+                    $problems += "CatCut не открылся в окне 1100x700"
+                } else {
+                    Start-Sleep -Seconds 5
+                    Save-Shot "10-small-window"
+                    Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+public class WinRect {
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+}
+"@
+                    $rect = New-Object RECT
+                    if ([WinRect]::GetWindowRect($p.MainWindowHandle, [ref]$rect)) {
+                        "window rect: $($rect.Left),$($rect.Top)-$($rect.Right),$($rect.Bottom)" | Add-Content (Join-Path $out "notes.txt")
+                        $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+                        if ($rect.Left -lt 0 -or $rect.Top -lt 0 -or $rect.Right -gt $screen.Width -or $rect.Bottom -gt $screen.Height) {
+                            $problems += "окно вылезает за экран: $($rect.Left),$($rect.Top)-$($rect.Right),$($rect.Bottom) при экране $($screen.Width)x$($screen.Height)"
+                        }
+                    }
+                    Stop-CatCut $p
+                }
             }
         }
     } else {
