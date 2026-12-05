@@ -168,6 +168,25 @@ jobs:
           $clip = Get-ChildItem "$env:TEMP\installed-out" -Recurse -Filter *.mp4 | Select-Object -First 1
           if (-not $clip) { throw "установленный exe не сделал mp4" }
           "installed clip: $($clip.Length) bytes"
+          # Трекинг лица у установленного приложения: ресурс vision_win должен
+          # находиться рядом с exe, иначе у пользователей тумблер молчит.
+          Remove-Item "$env:TEMP\catcut-qa\face.json" -Force -ErrorAction SilentlyContinue
+          $env:CATCUT_QA = "1"
+          $env:CATCUT_BOOT = "source=$env:TEMP\face.mp4&qa=1&face=1"
+          $env:CATCUT_START = "view=composition&tab=crop"
+          $gui = Start-Process -FilePath $exe.FullName -PassThru
+          $deadline = (Get-Date).AddSeconds(180)
+          $faceFile = "$env:TEMP\catcut-qa\face.json"
+          while (-not (Test-Path $faceFile) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 3
+            $gui.Refresh()
+            if ($gui.HasExited) { break }
+          }
+          if (-not $gui.HasExited) { Stop-Process -Id $gui.Id -Force -ErrorAction SilentlyContinue }
+          if (-not (Test-Path $faceFile)) { throw "установленный exe: трекинг лица не дал результат" }
+          $face = (Get-Content $faceFile -Raw) | ConvertFrom-Json
+          "installed face: available=$($face.available) coverage=$($face.faceCoveragePct)"
+          if (-not $face.available -or $face.faceCoveragePct -le 0) { throw "установленный exe: детектор лиц не нашёл лицо" }
       - name: Артефакты
         uses: actions/upload-artifact@v4
         with:
