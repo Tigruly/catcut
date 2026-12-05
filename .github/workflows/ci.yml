@@ -54,6 +54,9 @@ jobs:
         run: |
           npm ci
           npm run build
+      - name: Тесты фронтенда
+        working-directory: app/web
+        run: npm test
       - name: Rust-тесты
         working-directory: app/src-tauri
         run: cargo test --release

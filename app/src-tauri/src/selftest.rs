@@ -98,6 +98,12 @@ pub fn run(args: &[String]) -> i32 {
         println!("{USAGE}");
         return 0;
     }
+    if args.iter().any(|arg| arg == "--diagnostics") {
+        /* Тот же текст, что копирует кнопка «Скопировать отчёт»: удобно проверить
+           состав железа и логов без GUI. */
+        print!("{}", crate::logging::report_text(""));
+        return 0;
+    }
     match run_inner(args) {
         Ok(()) => 0,
         Err(err) => {
