@@ -192,14 +192,10 @@ export function V2App() {
         }
         return;
       }
-      if (event.key === ' ' && view === 'composition') {
-        event.preventDefault();
-        compPlayerRef.current?.togglePlay();
-      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [s, view]);
+  }, [s]);
 
   const viewLabel =
     view === 'projects'
@@ -478,10 +474,11 @@ export function V2App() {
     if (view !== 'composition') return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey ||
+          target?.closest('input, textarea, select') || target?.isContentEditable) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        compPlayerRef.current?.togglePlay();
+        if (!e.repeat) compPlayerRef.current?.togglePlay();
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         compPlayerRef.current?.seekRelative(e.shiftKey ? -5 : -1);
