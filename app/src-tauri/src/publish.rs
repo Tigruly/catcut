@@ -168,6 +168,7 @@ pub fn publish_login_start(
     app: tauri::AppHandle,
     client_id: String,
     client_secret: String,
+    subscriptions: Option<bool>,
 ) -> Result<DeviceLogin, String> {
     let client_id = client_id.trim().to_string();
     if client_id.is_empty() || !client_id.contains(".apps.googleusercontent.com") {
@@ -179,7 +180,10 @@ pub fn publish_login_start(
     config.client_secret = client_secret.trim().to_string();
     save_config(&path, &config)?;
 
-    let body = format!("client_id={}&scope={}", urlencode(&client_id), urlencode(SCOPE));
+    let scope = if subscriptions.unwrap_or(false) {
+        format!("{SCOPE} https://www.googleapis.com/auth/youtube.readonly")
+    } else { SCOPE.to_string() };
+    let body = format!("client_id={}&scope={}", urlencode(&client_id), urlencode(&scope));
     let response = ureq::post(DEVICE_CODE_URL)
         .timeout(Duration::from_secs(30))
         .set("Content-Type", "application/x-www-form-urlencoded")
@@ -199,7 +203,7 @@ pub fn publish_login_start(
     crate::logging::log(
         "info",
         "publish",
-        &format!("device flow стартовал, код {}", device.user_code),
+        "device flow стартовал",
     );
     Ok(DeviceLogin {
         user_code: device.user_code,
@@ -508,4 +512,10 @@ impl PublishConfig {
     fn configured(&self) -> bool {
         !self.client_id.trim().is_empty()
     }
+}
+
+pub(crate) fn read_token(app:&tauri::AppHandle)->Result<String,String>{
+    let cfg=load_config(&config_path(app)?);
+    let refresh=cfg.refresh_token.as_deref().ok_or("Подключите YouTube с доступом к подпискам в настройках.")?;
+    refresh_access_token(&cfg.client_id,&cfg.client_secret,refresh)
 }

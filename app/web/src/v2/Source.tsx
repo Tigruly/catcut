@@ -1,3 +1,4 @@
+import {Autopilot} from "./Autopilot";
 import {HighlightSearch} from './HighlightSearch';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -210,6 +211,7 @@ export function SourceStage({
       </div>
 
       <div className="sbody" style={{ overflowY: 'auto' }}>
+        <Autopilot />
         <div className="scard">
           <div className="platrow">
             {PLATFORM_CHIPS.map(p => (

@@ -984,14 +984,15 @@ function PostPanel({
 type PublishStatus = { configured: boolean; connected: boolean };
 type DeviceLogin = { userCode: string; verificationUrl: string; expiresIn: number; interval: number };
 
-function PublishPanel({
+export function PublishPanel({
   moment,
   file,
 }: {
-  moment: Moment;
+  moment?: Moment;
   file?: { path: string; description?: string };
 }) {
   const [status, setStatus] = useState<PublishStatus | null>(null);
+  const [subscriptions, setSubscriptions] = useState(false);
   const [setup, setSetup] = useState(false);
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
@@ -1038,6 +1039,7 @@ function PublishPanel({
     void invoke<DeviceLogin>('publish_login_start', {
       clientId,
       clientSecret,
+      subscriptions,
     })
       .then(res => {
         setLogin(res);
@@ -1054,7 +1056,7 @@ function PublishPanel({
   };
 
   const publish = () => {
-    if (!file) return;
+    if (!file || !moment) return;
     setUploading(true);
     setError(null);
     setUploaded(null);
@@ -1089,6 +1091,7 @@ function PublishPanel({
 
       {status?.connected ? (
         <>
+          {moment && <>
           <div className="sec-sub" style={{ marginBottom: 7 }}>
             Ролик уйдёт на YouTube с уже готовым описанием и хэштегами. Для TikTok и Reels
             авто-загрузка недоступна без одобрения площадки — используйте «Скопировать пост».
@@ -1134,6 +1137,7 @@ function PublishPanel({
               </button>
             </div>
           ) : null}
+          </>}
           <button className="btn sm" style={{ marginTop: 8 }} onClick={disconnect}>
             Отключить YouTube
           </button>
@@ -1147,6 +1151,8 @@ function PublishPanel({
           </div>
           {setup ? (
             <>
+              <label className="sec-sub"><input type="checkbox" checked={subscriptions}
+                onChange={e=>setSubscriptions(e.target.checked)}/> Чтение подписок для поиска видео</label>
               <input
                 type="text"
                 value={clientId}

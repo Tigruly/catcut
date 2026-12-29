@@ -1,3 +1,4 @@
+import { PublishPanel } from './Export';
 import { AISettings } from "./AISettings";
 import { Check, Gauge, Trash2, TriangleAlert, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -112,6 +113,7 @@ export function SettingsStage() {
         }}
       >
         <AISettings />
+        <PublishPanel />
         <div className="plat">
           <span className="os">{OS_LABEL}</span>
           <span className="pt">

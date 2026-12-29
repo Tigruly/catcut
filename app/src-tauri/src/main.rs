@@ -8,6 +8,7 @@ mod analyze;
 mod bench;
 mod commands;
 mod diagnostics;
+mod discovery;
 mod duration;
 mod export;
 mod camera;
@@ -242,6 +243,8 @@ fn run_app() -> Result<(), String> {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            discovery::discover_videos,
+            discovery::library_videos,
             ai::ai_models,
             ai::ai_complete,
             commands::pick_source,

@@ -1,0 +1,163 @@
+import { useRef, useState } from 'react';
+import { Radar, FolderOpen } from 'lucide-react';
+import { useSession } from '@/state';
+import { useAI, providers } from '@/lib/ai';
+import { discover, type Candidate } from '@/lib/discovery';
+import { invoke, isTauri } from '@/lib/tauri';
+import { basename } from '@/lib/format';
+import type { PickedMedia } from '@/types';
+
+export function Autopilot() {
+  const s = useSession(),
+    ai = useAI();
+  const [folder, setFolder] = useState('');
+  const [region, setRegion] = useState('US');
+  const [topic, setTopic] = useState('Интервью, истории, подкасты');
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const stop = useRef(false);
+  const disabled =
+    busy ||
+    !isTauri() ||
+    s.analysis.status === 'running' ||
+    s.exportState.status === 'running' ||
+    s.transcript.status === 'running';
+  const chooseDir = async () => {
+    try {
+      const dir = await invoke<string>('pick_output_dir');
+      if (dir) setFolder(dir);
+    } catch (e) {
+      setMessage(String(e));
+    }
+  };
+  const search = async () => {
+    stop.current = false;
+    setBusy(true);
+    setMessage('Проверяю источники…');
+    try {
+      const paths = folder ? await invoke<string[]>('library_videos', { folder }) : [];
+      const list = await discover(
+        ai,
+        region,
+        topic,
+        paths ?? [],
+        Math.max(60, s.length.min),
+        [],
+        setMessage,
+        () => stop.current
+      );
+      if (stop.current) return;
+      setCandidates(list);
+      setMessage(list.length ? 'Отобрано видео: ' + list.length : 'Новых подходящих видео нет.');
+    } catch (e) {
+      setMessage(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const attach = async (index: number) => {
+    try {
+      const picked = await invoke<PickedMedia>('pick_source');
+      if (!picked) return;
+      if (candidates.some((c, i) => i !== index && c.path === picked.path))
+        throw Error('Этот файл уже в очереди.');
+      setCandidates(old => old.map((v, i) => (i === index ? { ...v, path: picked.path } : v)));
+    } catch (e) {
+      setMessage(String(e));
+    }
+  };
+  return (
+    <details className="scard cc-radar">
+      <summary>
+        <Radar size={17} />
+        <b>Автопилот</b>
+        <span>Поиск видео · очередь из двух исходников</span>
+      </summary>
+      <div className="sec cc-ai">
+        <div className="sec-sub">
+          Сначала смотрим популярные видео региона, затем последние публикации до 100 подписок
+          YouTube. Порог отбора — 75 из 100. Подключите аккаунт и модель в настройках.
+        </div>
+        <div className="cc-row">
+          <input
+            aria-label="Регион YouTube"
+            style={{ maxWidth: 54 }}
+            value={region}
+            maxLength={2}
+            onChange={e => setRegion(e.target.value.toUpperCase())}
+            disabled={busy}
+          />
+          <input
+            aria-label="Интересующие темы"
+            placeholder="Темы"
+            value={topic}
+            maxLength={300}
+            onChange={e => setTopic(e.target.value)}
+            disabled={busy}
+          />
+          <button className="chip" disabled={disabled} onClick={() => void chooseDir()}>
+            <FolderOpen size={14} />
+            {folder ? basename(folder) : 'Папка исходников'}
+          </button>
+        </div>
+        <div className="sec-sub">
+          CatCut найдёт оригиналы с именем ID.mp4 или «Название [ID].mp4» в этой папке. Можно
+          указать файл вручную. Используйте видео, которые вправе нарезать и публиковать.
+        </div>
+        <div className="cc-row">
+          <button
+            className="btn-accent"
+            disabled={disabled || ai.provider === 'off' || !ai.model || region.length !== 2}
+            onClick={() => void search()}
+          >
+            Найти два видео · {providers[ai.provider]}
+          </button>
+          {busy && (
+            <button
+              className="chip"
+              onClick={() => {
+                stop.current = true;
+                setMessage('Останавливаю после текущего запроса…');
+              }}
+            >
+              Стоп
+            </button>
+          )}
+          {ai.provider === 'gigachat' && (
+            <span className="sec-sub">Темы и описания будут отправлены в GigaChat.</span>
+          )}
+        </div>
+        {message && (
+          <div role="status" className="sec-sub">
+            {message}
+          </div>
+        )}
+        {candidates.map((v, i) => (
+          <div className="cc-result" key={v.id}>
+            <div className="sec-note">
+              {v.channel} · {v.score}/100 · {v.id}
+            </div>
+            <b>{v.title}</b>
+            <div className="sec-sub">{v.reason}</div>
+            <div className="cc-row">
+              <button
+                className="chip"
+                onClick={() =>
+                  void invoke('open_url', { url: 'https://www.youtube.com/watch?v=' + v.id }).catch(
+                    e => setMessage(String(e))
+                  )
+                }
+              >
+                YouTube
+              </button>
+              <button disabled={disabled} className="chip" onClick={() => void attach(i)}>
+                {v.path ? basename(v.path) : 'Указать оригинал'}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}

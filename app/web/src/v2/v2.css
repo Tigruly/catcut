@@ -5302,3 +5302,11 @@
 .v2 .cc-ai .chips { flex-wrap:wrap; }
 .v2 .cc-ai button:disabled { opacity:.5; cursor:default; }
 .v2 .cc-ai .sec-sub { line-height:1.55; overflow-wrap:anywhere; }
+.v2 details.cc-radar { display:block; padding:13px 15px; flex:none; }
+.v2 .cc-radar summary { display:flex; cursor:pointer; align-items:center; gap:9px; color:#e0e8ef; font-size:13px; }
+.v2 .cc-radar summary svg { color:#56dfe8; }
+.v2 .cc-radar summary span { color:#97a6bc; font-size:12px; }
+.v2 .cc-radar summary::after { content:'＋'; margin-left:auto; }
+.v2 .cc-radar[open] summary::after { content:'−'; }
+.v2 .cc-radar .sec.cc-ai { padding:14px 0 0; border:0; }
+.v2 .cc-result { display:grid; border-left:2px solid #23bfce; background:#141c25; gap:6px; font-size:13px; padding:10px 12px; overflow-wrap:anywhere; }
