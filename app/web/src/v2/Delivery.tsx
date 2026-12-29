@@ -3,7 +3,12 @@ import { deliver, labels, keyFor, type Destination, type Output } from '@/lib/de
 import { basename } from '@/lib/format';
 import { isTauri } from '@/lib/tauri';
 
-export function Delivery({ files }: { files: Output[] }) {
+type Props = {
+  files: Output[];
+  prepare?: (stop: () => boolean) => Promise<Output[]>;
+  locked?: boolean;
+};
+export function Delivery({ files, prepare, locked = false }: Props) {
   const [targets, setTargets] = useState<Destination[]>([]);
   const [paths, setPaths] = useState<string[]>([]);
   const [privacy, setPrivacy] = useState('private');
@@ -14,7 +19,7 @@ export function Delivery({ files }: { files: Output[] }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const stop = useRef(false);
-  if (!files.length) return null;
+  if (!files.length && !prepare && !busy && !message) return null;
   const uploads = files
     .filter(f => paths.includes(f.path))
     .flatMap(file => targets.map(destination => ({ file, destination })))
@@ -22,12 +27,19 @@ export function Delivery({ files }: { files: Output[] }) {
   const missing =
     (targets.includes('reels') && (!account.trim() || !meta.trim())) ||
     (targets.includes('tiktok') && !tiktok.trim());
-  const run = async () => {
+  const run = async (afterCut = false) => {
     setBusy(true);
     stop.current = false;
     try {
+      setMessage(afterCut ? 'Жду завершения монтажа…' : 'Подготовка очереди…');
+      const queue =
+        afterCut && prepare
+          ? (await prepare(() => stop.current)).flatMap(file =>
+              targets.map(destination => ({ file, destination }))
+            )
+          : uploads;
       const sent = await deliver(
-        uploads,
+        queue,
         { account, privacy, meta, tiktok },
         delay,
         () => stop.current,
@@ -112,42 +124,52 @@ export function Delivery({ files }: { files: Output[] }) {
             />
           </>
         )}
-        <div className="cc-row">
-          <button disabled={busy} className="chip" onClick={() => setPaths(files.map(f => f.path))}>
-            Выбрать все
-          </button>
-          <button disabled={busy} className="chip" onClick={() => setPaths([])}>
-            Снять
-          </button>
-        </div>
-        <div style={{ maxHeight: 190, overflowY: 'auto' }}>
-          {files.map(file => {
-            const sent = (Object.keys(labels) as Destination[]).filter(destination =>
-              localStorage.getItem(keyFor({ file, destination }))
-            );
-            return (
-              <label
-                key={file.path}
-                className="sec-sub"
-                style={{ display: 'block', marginBottom: 8 }}
+        {files.length > 0 && (
+          <>
+            <div className="cc-row">
+              <button
+                disabled={busy}
+                className="chip"
+                onClick={() => setPaths(files.map(f => f.path))}
               >
-                <input
-                  style={{ width: 'auto' }}
-                  type="checkbox"
-                  disabled={busy}
-                  checked={paths.includes(file.path)}
-                  onChange={e =>
-                    setPaths(
-                      e.target.checked ? [...paths, file.path] : paths.filter(p => p !== file.path)
-                    )
-                  }
-                />{' '}
-                {basename(file.path)}
-                {sent.length > 0 && <div>✓ {sent.map(t => labels[t]).join(', ')}</div>}
-              </label>
-            );
-          })}
-        </div>
+                Выбрать все
+              </button>
+              <button disabled={busy} className="chip" onClick={() => setPaths([])}>
+                Снять
+              </button>
+            </div>
+            <div style={{ maxHeight: 190, overflowY: 'auto' }}>
+              {files.map(file => {
+                const sent = (Object.keys(labels) as Destination[]).filter(destination =>
+                  localStorage.getItem(keyFor({ file, destination }))
+                );
+                return (
+                  <label
+                    key={file.path}
+                    className="sec-sub"
+                    style={{ display: 'block', marginBottom: 8 }}
+                  >
+                    <input
+                      style={{ width: 'auto' }}
+                      type="checkbox"
+                      disabled={busy}
+                      checked={paths.includes(file.path)}
+                      onChange={e =>
+                        setPaths(
+                          e.target.checked
+                            ? [...paths, file.path]
+                            : paths.filter(p => p !== file.path)
+                        )
+                      }
+                    />{' '}
+                    {basename(file.path)}
+                    {sent.length > 0 && <div>✓ {sent.map(t => labels[t]).join(', ')}</div>}
+                  </label>
+                );
+              })}
+            </div>
+          </>
+        )}
         <label className="cc-row sec-sub">
           Пауза между отправками, с
           <input
@@ -159,6 +181,22 @@ export function Delivery({ files }: { files: Output[] }) {
             onChange={e => setDelay(Math.min(3600, Math.max(5, Number(e.target.value))))}
           />
         </label>
+        {prepare && !busy && (
+          <>
+            <div className="sec-sub">
+              Будут отправлены все новые клипы из выбранных исходников. Старые файлы в эту отправку
+              не входят.
+            </div>
+            <button
+              className="btn-accent"
+              disabled={locked || missing || !targets.length || !isTauri()}
+              onClick={() => void run(true)}
+            >
+              Нарезать и отправить{' '}
+              {targets.length ? '· ' + targets.map(d => labels[d]).join(', ') : ''}
+            </button>
+          </>
+        )}
         {busy ? (
           <button
             className="chip"
@@ -166,12 +204,12 @@ export function Delivery({ files }: { files: Output[] }) {
               stop.current = true;
             }}
           >
-            Остановить после текущей отправки
+            Остановить после текущей операции
           </button>
         ) : (
           <button
             className="btn-accent"
-            disabled={missing || !uploads.length || !isTauri()}
+            disabled={locked || missing || !uploads.length || !isTauri()}
             onClick={() => void run()}
           >
             Отправить выбранные · {uploads.length}

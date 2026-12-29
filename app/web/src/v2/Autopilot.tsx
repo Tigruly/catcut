@@ -1,5 +1,5 @@
-import {Delivery} from './Delivery';
-import { readBatch, saveBatch, processBatch } from '@/lib/batch';
+import { Delivery } from './Delivery';
+import { readBatch, saveBatch, processBatch, type Rendered } from '@/lib/batch';
 import { fmtClock } from '@/lib/format';
 import { useRef, useState } from 'react';
 import { Radar, FolderOpen } from 'lucide-react';
@@ -36,15 +36,17 @@ export function Autopilot() {
       setMessage(String(e));
     }
   };
-  const cut = async (list: Candidate[]) => {
+  const cut = async (list: Candidate[], cancel = () => false) => {
+    const fresh: Rendered[] = [];
     let current = batch;
     await processBatch(
       list,
       s,
       ai,
       setMessage,
-      () => stop.current,
+      () => stop.current || cancel(),
       (id, clips) => {
+        fresh.push(...clips);
         current = {
           history: [...current.history, id].slice(-2000),
           renders: [...clips, ...current.renders].slice(0, 200),
@@ -53,12 +55,22 @@ export function Autopilot() {
         saveBatch(current);
       }
     );
-    setMessage(
-      stop.current
-        ? 'Остановлено.'
-        : 'Новых клипов: ' + current.renders.filter(r => list.some(v => v.id === r.source)).length
-    );
+    setMessage(stop.current || cancel() ? 'Остановлено.' : 'Новых клипов: ' + fresh.length);
+    return stop.current || cancel() ? [] : fresh;
   };
+  const pending = candidates.filter(v => !batch.history.includes(v.id));
+  const prepare =
+    pending.length && pending.every(v => v.path) && ai.provider !== 'off' && ai.model
+      ? async (cancel: () => boolean) => {
+          setBusy(true);
+          stop.current = false;
+          try {
+            return await cut(pending, cancel);
+          } finally {
+            setBusy(false);
+          }
+        }
+      : undefined;
   const manualCut = async () => {
     setBusy(true);
     stop.current = false;
@@ -271,7 +283,7 @@ export function Autopilot() {
             Нарезать очередь
           </button>
         )}
-        <Delivery files={batch.renders}/>
+        <Delivery files={batch.renders} prepare={prepare} locked={disabled} />
         {batch.renders.length > 0 && (
           <details>
             <summary>Готовые клипы · {batch.renders.length}</summary>
