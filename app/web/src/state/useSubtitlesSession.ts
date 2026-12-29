@@ -183,11 +183,13 @@ export function useSubtitlesSession({
         if (job.error) throw new Error(job.error);
         const subsRes = job.subs;
         if (!subsRes) throw new Error('распознавание завершилось без результата');
+        let result: Cue[] | undefined;
         if (subsRes.srtPath) {
           const list = await invoke<Cue[]>('subtitle_cues', { path: subsRes.srtPath }).catch(
             () => null
           );
           if (list) {
+            result = list;
             cuesDirtyRef.current = false;
             setCues(list);
           }
@@ -203,6 +205,7 @@ export function useSubtitlesSession({
           language: (subsRes.language as SubsLang) || subsLangRef.current,
           cached: Boolean(subsRes.cached),
         });
+        return result;
       } catch (error) {
         if (sourcePathRef.current !== current.path) return;
         setTranscript(prev => ({

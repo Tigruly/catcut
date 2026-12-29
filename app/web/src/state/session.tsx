@@ -922,6 +922,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setActiveClipIdState(ids[Math.max(0, index - 1)]);
   }, []);
 
+  const applyHighlights = useCallback((clips: Omit<Moment, 'id'>[]) => {
+    const next = clips.map(c => ({...c, id: ++manualIdRef.current}));
+    if (!next.length) return;
+    const keep = manualRef.current.filter(m => m.basis !== 'ИИ' || !next.some(c =>
+      Math.abs(c.start-m.start)<0.05 && Math.abs(c.end-m.end)<0.05 && !m.edited && !m.cropKeys?.length
+      && c.description===m.description && c.hook===m.hook && String(c.hashtags)===String(m.hashtags)));
+    const all = [...keep, ...next];
+    manualRef.current = all;
+    momentsRef.current = [...analysisShownRef.current,...all];
+    selectedRef.current = new Set(next.map(m=>m.id));
+    setManual(all);
+    setSelected(selectedRef.current);
+    setFocusId(next[0].id);
+    setActiveClipIdState(next[0].id);
+  }, []);
+
   const addMoment = useCallback((start: number, end: number) => {
     if (!sourceRef.current) return null;
     const duration = sourceRef.current.info.duration || 0;
@@ -1154,6 +1170,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setLengthBounds,
       editBounds,
       focus,
+      applyHighlights,
       addMoment,
       removeMoment,
     }),
@@ -1266,6 +1283,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setLengthBounds,
       editBounds,
       focus,
+      applyHighlights,
       addMoment,
       removeMoment,
     ]

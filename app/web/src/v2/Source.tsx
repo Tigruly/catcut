@@ -1,3 +1,4 @@
+import {HighlightSearch} from './HighlightSearch';
 import { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -507,6 +508,7 @@ export function SourceInspector({
           <div className="insp-meta">Настройки применятся ко всей пачке</div>
         </div>
 
+        <HighlightSearch key={s.source?.path} onDone={onMoments}/>
         <div className="sec">
           <div className="sec-h">
             <div className="sec-t">Умный поиск по речи</div>

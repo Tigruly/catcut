@@ -1,3 +1,4 @@
+import {HighlightSearch} from './HighlightSearch';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -261,6 +262,7 @@ export function MomentsInspector({
           </div>
         </div>
 
+        <HighlightSearch key={s.source?.path}/>
         {/* Живой предпросмотр выбранного момента */}
         {s.source ? (
           <div className="sec" style={{ paddingBottom: 12 }}>

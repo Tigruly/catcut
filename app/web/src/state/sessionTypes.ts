@@ -179,7 +179,8 @@ export type SessionValue = {
   cues: Cue[];
   subsLang: SubsLang;
   setSubsLang: (lang: SubsLang) => void;
-  transcribe: (opts?: { full?: boolean; force?: boolean }) => Promise<void>;
+  transcribe: (opts?: { full?: boolean; force?: boolean }) => Promise<Cue[] | undefined>;
+  applyHighlights: (clips: Omit<Moment, "id">[]) => void;
   importSrt: () => Promise<boolean>;
   addCue: (start: number, end: number, text?: string) => Promise<void>;
   removeCue: (index: number) => void;
