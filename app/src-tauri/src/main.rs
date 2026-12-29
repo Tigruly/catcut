@@ -9,6 +9,7 @@ mod commands;
 mod diagnostics;
 mod duration;
 mod export;
+mod camera;
 mod facecrop;
 mod ffmpeg;
 mod logging;

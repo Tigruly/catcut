@@ -123,6 +123,7 @@ export type SessionValue = {
   hookConfig: HookState;
   patchHookConfig: (patch: Partial<HookState>) => void;
   updateMomentHook: (id: number, hookText: string) => void;
+  setCameraKeys: (id: number, keys: import('@/lib/cropKeys').CropKey[]) => void;
   updateMomentPost: (id: number, description: string, hashtags: string[]) => void;
   crop: CropState;
   patchCrop: (patch: Partial<CropState>) => void;

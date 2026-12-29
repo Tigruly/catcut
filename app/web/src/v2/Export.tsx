@@ -15,6 +15,7 @@ import {
   Upload as UploadIcon,
 } from 'lucide-react';
 
+import { clipKeys, correctedX } from '@/lib/cropKeys';
 import { CompositionPlayer, type CompositionPlayerHandle } from '@/components/CompositionPlayer';
 import { useAssetUrl } from '@/hooks/useAssetUrl';
 import { calcSecondOffset, resolveClipHook } from '@/lib/export';
@@ -227,7 +228,7 @@ export function ExportStage({
                     musicVolume={s.music.volume}
                     musicDucking={s.music.ducking}
                     duckNow={isLiveCue}
-                    cropX={s.crop.panX}
+                    cropX={correctedX(clipKeys(previewClip), time, s.crop.panX, false)}
                     cropY={s.crop.panY}
                     cropZoom={s.crop.zoom}
                     active={active}

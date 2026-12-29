@@ -5286,3 +5286,11 @@
   border-top-color: #67e8f9;
   animation: catcut-spin 0.8s linear infinite;
 }
+
+.v2 .camera-keys input { width:100%; margin:12px 0; accent-color:#22d3ee; cursor:ew-resize; }
+.v2 .camera-actions, .v2 .camera-stops { display:flex; flex-wrap:wrap; gap:6px; }
+.v2 .camera-keys button { display:flex; gap:6px; align-items:center; justify-content:center; padding:7px 10px; border:1px solid #364351; border-radius:7px; color:#d5dde8; background:#1b222d; font:inherit; font-size:12px; cursor:pointer; }
+.v2 .camera-actions button:first-child { flex:1; }
+.v2 .camera-keys button:hover, .v2 .camera-keys button[aria-pressed=true], .v2 .camera-actions button:first-child { color:#67e8f9; border-color:#246172; background:#11343f; }
+.v2 .camera-stops { margin-top:10px; max-height:100px; overflow:auto; }
+.v2 .camera-stops button { font-variant-numeric:tabular-nums; padding:4px 7px; }

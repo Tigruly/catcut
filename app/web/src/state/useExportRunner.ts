@@ -7,6 +7,7 @@ import {
 } from 'react';
 
 import { DEMO } from '@/lib/demo';
+import { clipKeys } from '@/lib/cropKeys';
 import { clipFileName, stemOf, toCoreMoment } from '@/lib/export';
 import { awaitJobDone } from '@/lib/jobs';
 import type { AppSettings } from '@/lib/settings';
@@ -232,6 +233,9 @@ export function useExportRunner({
       generateCovers: Boolean(generateCoversRef.current),
       resourcePercent: settingsRef.current.limit,
       encoder: settingsRef.current.encoder,
+      cameraKeys: Object.fromEntries(picked.map(m => [m.id,
+        clipKeys(m).map(k => ({ ...k, t: k.t - m.start, detected: false }))
+      ])),
       cropTrack: Boolean(cropCfg.track),
       cropX: Number(cropCfg.panX ?? 50),
       cropY: Number(cropCfg.panY ?? 50),

@@ -103,6 +103,8 @@ pub struct ExportOptions {
     #[serde(default)]
     pub subs: SubtitleOptions,
     #[serde(default)]
+    pub camera_keys: std::collections::HashMap<usize, Vec<crate::facecrop::CropPoint>>,
+    #[serde(default)]
     pub clip_subs: std::collections::HashMap<usize, SubtitleStyle>,
     /// Лимит ресурсов 20–100 %; ffmpeg получает `-threads`.
     #[serde(default)]
@@ -565,7 +567,6 @@ pub fn export(
         let crop_x_expr: Option<String> = if options.crop_track
         && options.crop_zoom >= 99.5
         && comp_norm != "blur"
-        && !has_jump_cuts
     {
             let (out_w, out_h) = format.dims();
             let split_dual = second.is_some()
@@ -587,7 +588,7 @@ pub fn export(
                 options.crop_zoom,
                 &mut |_| {},
             ) {
-                Ok(traj) if traj.available && traj.face_coverage_pct > 5.0 => {
+                Ok(traj) if traj.available && traj.face_coverage_pct > 0.0 => {
                     Some(crate::facecrop::ffmpeg_crop_x_expr(&traj.points, out_w))
                 }
                 _ => None,
@@ -596,6 +597,10 @@ pub fn export(
             None
         };
 
+        let keys = options.camera_keys.get(&moment.id).map(Vec::as_slice).unwrap_or_default();
+        let crop_x_expr = if comp_norm == "blur" { None } else {
+            crate::camera::expression(crop_x_expr, keys, format.dims().0, duration, &keep_segments, eff_speed)?
+        };
         let second_offset = if options.second_random_offset {
             calc_second_offset(index, moment.id, start, second_duration)
         } else {
@@ -2202,6 +2207,7 @@ mod tests {
             }],
             second_video: Some(second.to_string_lossy().into_owned()),
             composition: "dual".to_string(),
+            camera_keys: Default::default(),
             clip_subs: [(0, SubtitleStyle { x_percent: 75.0, y_percent: 90.0, ..Default::default() })].into(),
             banner: None,
             banner_x: 50.0,
@@ -2447,6 +2453,7 @@ mod tests {
             banner_scale: 40.0,
             output_dir: Some(dir.to_string_lossy().into_owned()),
             subs: SubtitleOptions::default(),
+            camera_keys: Default::default(),
             clip_subs: Default::default(),
             resource_percent: Some(60),
             encoder: Some("libx264".to_string()),

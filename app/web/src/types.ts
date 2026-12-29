@@ -35,6 +35,7 @@ export type DownloadedClip = {
 };
 
 export type Moment = {
+  cropKeys?: import('./lib/cropKeys').CropKey[];
   id: number;
   start: number;
   end: number;

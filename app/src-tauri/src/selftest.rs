@@ -343,6 +343,7 @@ fn run_selftest(options: &Options) -> Result<(), String> {
         trim_silence: false,
         named_files: false,
         generate_covers: false,
+        camera_keys: Default::default(),
         clip_subs: Default::default(),
         subs: SubtitleOptions {
             enabled: options.subs,

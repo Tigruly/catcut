@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 
 import './v2.css';
+import { CameraKeys } from './CameraKeys';
+import { atX, correctedX, clipKeys } from '@/lib/cropKeys';
 import { CompositionPlayer, type CompositionPlayerHandle } from '@/components/CompositionPlayer';
 import { useAssetUrl } from '@/hooks/useAssetUrl';
 /* Экраны грузятся отдельными чанками: стартовый JS меньше, первый кадр
@@ -580,32 +582,17 @@ export function V2App() {
     s.composition !== 'blur' &&
     faceTraj &&
     cropTarget &&
+    faceTraj.scanKey === faceScanKey &&
     faceTraj.clipId === cropTarget.id &&
     faceTraj.available &&
     faceTraj.faceCoveragePct > 0 &&
     faceTraj.points.length > 0
   );
 
-  /* Интерполяция живой траектории лица в превью (если лицо реально найдено; иначе — ручной сдвиг X). */
-  const effectiveCropX = useMemo(() => {
-    if (!hasValidFaceTraj || !faceTraj) {
-      return crop.panX;
-    }
-    const pts = faceTraj.points;
-    if (pts.length === 1 || clipElapsed <= pts[0].t) return pts[0].xPercent;
-    const last = pts[pts.length - 1];
-    if (clipElapsed >= last.t) return last.xPercent;
-    for (let i = 0; i < pts.length - 1; i += 1) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      if (clipElapsed >= a.t && clipElapsed <= b.t) {
-        const span = Math.max(0.001, b.t - a.t);
-        const ratio = (clipElapsed - a.t) / span;
-        return a.xPercent + (b.xPercent - a.xPercent) * ratio;
-      }
-    }
-    return faceTraj.avgXPercent;
-  }, [hasValidFaceTraj, faceTraj, crop.panX, clipElapsed]);
+  const keys = useMemo(() => clipKeys(active), [active]);
+  const cameraX = (t: number) => correctedX(keys, clipStart + t,
+    hasValidFaceTraj && faceTraj ? atX(faceTraj.points, t, crop.panX) : crop.panX, hasValidFaceTraj);
+  const effectiveCropX = cameraX(clipElapsed);
 
   const runFaceScan = async (overrideKey?: string) => {
     if (!s.source || !cropTarget || !isTauri()) return;
@@ -637,7 +624,7 @@ export function V2App() {
         clipId: cropTarget.id,
         scanKey: keyToSave,
       });
-      s.setNotice('Трекинг лица не удался — кроп останется по центру.');
+      s.setNotice('Автотрекинг недоступен. Можно задать точки вручную.');
     } finally {
       setFaceBusy(false);
     }
@@ -1312,6 +1299,10 @@ export function V2App() {
                   </div>
                   <div className="tracks">
                     <div className="track">
+                      {s.composition !== 'blur' && keys.map(k => <span key={k.t} style={{
+                        position:'absolute', left: ((k.t-clipStart)/clipDur*100)+'%', top: 4, zIndex:3,
+                        width:8, height:8, transform:'translateX(-50%) rotate(45deg)', background:'#67e8f9',pointerEvents:'none'
+                      }}/>)}
                       <div
                         className="clip t1"
                         style={{ background: 'linear-gradient(90deg,#2B3340,#1B212B)' }}
@@ -2463,7 +2454,8 @@ export function V2App() {
                         min={0}
                         max={100}
                         value={crop.panX}
-                        disabled={s.composition === 'blur'}
+                        title={keys.length ? 'Положение задано точками камеры' : undefined}
+                        disabled={s.composition === 'blur' || keys.length > 0}
                         onChange={e => patchCrop({ panX: Number(e.target.value), track: false })}
                         style={{ width: '100%', accentColor: '#22d3ee' }}
                       />
@@ -2491,6 +2483,12 @@ export function V2App() {
                     ) : null}
                   </div>
 
+                  {active && s.composition !== 'blur' && (
+                    <CameraKeys clip={active} keys={keys} time={time} x={effectiveCropX}
+                      auto={hasValidFaceTraj} pause={() => compPlayerRef.current?.pause()}
+                      seek={t => {compPlayerRef.current?.seek(t); setTime(t);}}
+                      save={next => s.setCameraKeys(active.id, next)} />
+                  )}
                   <div className="sec">
                     <div className="sec-h">
                       <div className="sec-t">Авто-слежение за лицом</div>
@@ -2550,7 +2548,8 @@ export function V2App() {
                       <span className="sec-note">
                         {faceTraj &&
                         cropTarget &&
-                        faceTraj.clipId === cropTarget.id &&
+                        faceTraj.scanKey === faceScanKey &&
+    faceTraj.clipId === cropTarget.id &&
                         faceTraj.faceCoveragePct > 0
                           ? `${faceTraj.maxSpeedPctPerSec}%/с`
                           : '≤ 12%/с'}
@@ -2568,15 +2567,9 @@ export function V2App() {
                       />
                       <path
                         d={
-                          hasValidFaceTraj && faceTraj && faceTraj.points.length > 1
-                            ? faceTraj.points
-                                .map((pt, idx) => {
-                                  const x = (idx / (faceTraj.points.length - 1)) * 320;
-                                  const y = 52 - (pt.xPercent / 100) * 48;
-                                  return `${idx === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
-                                })
-                                .join(' ')
-                            : `M0 ${(52 - (effectiveCropX / 100) * 48).toFixed(1)} L320 ${(52 - (effectiveCropX / 100) * 48).toFixed(1)}`
+                          Array.from({length: 161}, (_,i) =>
+                            (i ? 'L' : 'M') + (i*2) + ' ' + (52-cameraX(clipDur*i/160)*0.48).toFixed(2)
+                          ).join(' ')
                         }
                         fill="none"
                         stroke="#22d3ee"

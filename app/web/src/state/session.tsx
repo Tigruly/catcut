@@ -874,6 +874,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     momentsRef.current = momentsRef.current.map(patch);
   }, []);
 
+  const setCameraKeys = useCallback((id: number, cropKeys: import('@/lib/cropKeys').CropKey[]) => {
+    const patch = (m: Moment): Moment => (m.id === id ? { ...m, cropKeys } : m);
+    setAnalysisShown(prev => prev.map(patch));
+    setPool(prev => prev.map(patch));
+    setManual(prev => prev.map(patch));
+    analysisShownRef.current = analysisShownRef.current.map(patch);
+    poolRef.current = poolRef.current.map(patch);
+    manualRef.current = manualRef.current.map(patch);
+    momentsRef.current = momentsRef.current.map(patch);
+  }, []);
+
   /** Правка поста (описание + хэштеги) для публикации без потери анализа. */
   const updateMomentPost = useCallback(
     (id: number, description: string, hashtags: string[]) => {
@@ -1058,6 +1069,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       hookConfig: appCfg.hookConfig,
       patchHookConfig: appCfg.patchHookConfig,
       updateMomentHook,
+      setCameraKeys,
       updateMomentPost,
       crop: appCfg.crop,
       patchCrop: appCfg.patchCrop,
@@ -1171,6 +1183,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       appCfg.patchHookConfig,
       reportIssue,
       openLogs,
+      setCameraKeys,
       updateMomentPost,
       updateMomentHook,
       appCfg.crop,
