@@ -128,6 +128,7 @@ fn analysis_cache_key(
     limits.max.to_bits().hash(&mut hasher);
     top.hash(&mut hasher);
     use_speech.hash(&mut hasher);
+    crate::speech::tiny().hash(&mut hasher);
     subs_lang.hash(&mut hasher);
     Some(format!("{:016x}", hasher.finish()))
 }

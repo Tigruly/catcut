@@ -775,6 +775,25 @@ fn preview_lines(cues: &[Cue], limit: usize) -> Vec<String> {
         .collect()
 }
 
+// A boundary can fall inside a word, or discard the whole word including its duration.
+// Keep visible text in sync with what is actually heard after clipping and pause removal.
+fn remap_words(cue: &mut Cue, map: impl Fn(f64) -> f64) -> bool {
+    if cue.words.is_empty() {
+        return true;
+    }
+    let before = cue.words.len();
+    let (start, end) = (cue.start, cue.end);
+    cue.words.retain_mut(|w| {
+        w.start = map(w.start).clamp(start, end);
+        w.end = map(w.end).clamp(start, end);
+        w.end - w.start >= 0.001
+    });
+    if cue.words.len() != before {
+        cue.text = cue.words.iter().map(|w| w.word.as_str()).collect::<Vec<_>>().join(" ");
+    }
+    !cue.words.is_empty()
+}
+
 fn clip_cues_slice(cues: &[Cue], offset: f64, duration: f64) -> Vec<Cue> {
     cues.iter()
         .cloned()
@@ -784,18 +803,7 @@ fn clip_cues_slice(cues: &[Cue], offset: f64, duration: f64) -> Vec<Cue> {
             if cue.end <= cue.start + 0.05 {
                 return None;
             }
-            if !cue.words.is_empty() {
-                cue.words = cue
-                    .words
-                    .into_iter()
-                    .filter_map(|mut w| {
-                        w.start = (w.start - offset).clamp(cue.start, cue.end);
-                        w.end = (w.end - offset).clamp(w.start + 0.04, cue.end);
-                        (w.end > w.start).then_some(w)
-                    })
-                    .collect();
-            }
-            Some(cue)
+            remap_words(&mut cue, |t| t - offset).then_some(cue)
         })
         .collect()
 }
@@ -1049,9 +1057,9 @@ fn ass_text_cue(cue: &Cue, spec: &AssSpec, max_chars_per_line: usize) -> String 
             let target_end = if i + 1 == words.len() {
                 cue.end
             } else {
-                w.end.clamp(cursor + 0.04, cue.end)
+                w.end.clamp(cursor, cue.end)
             };
-            let cs = ((target_end - cursor).max(0.04) * 100.0).round() as u64;
+            let cs = ((target_end - cursor) * 100.0).round() as u64;
             out_cs.push(cs.max(1));
             cursor = target_end;
         }
@@ -1386,18 +1394,7 @@ pub fn remap_cues_with_cuts_and_speed(
             if cue.end <= cue.start + 0.05 {
                 return None;
             }
-            if !cue.words.is_empty() {
-                cue.words = cue
-                    .words
-                    .into_iter()
-                    .filter_map(|mut w| {
-                        w.start = map_edit_time(w.start, keep_segments, spd).clamp(cue.start, cue.end);
-                        w.end = map_edit_time(w.end, keep_segments, spd).clamp(w.start + 0.03, cue.end);
-                        (w.end > w.start).then_some(w)
-                    })
-                    .collect();
-            }
-            Some(cue)
+            remap_words(&mut cue, |t| map_edit_time(t, keep_segments, spd)).then_some(cue)
         })
         .collect()
 }
@@ -1666,6 +1663,20 @@ mod tests {
             "Привет, это проверка субтитров.",
             "Второй блок текста."
         ]);
+    }
+
+    #[test]
+    fn words_at_cut_do_not_panic_or_leak_into_subtitles() {
+        let words = ["до", "раз", "пауза", "два", "после"].into_iter().enumerate()
+            .map(|(i, word)| CueWord { word: word.into(), start: i as f64, end: i as f64 + 1.0 })
+            .collect();
+        let data = [Cue { start: 0.0, end: 5.0, text: "до раз пауза два после".into(), words }];
+        let clip = clip_cues_slice(&data, 1.0, 2.01);
+        assert_eq!(clip[0].text, "раз пауза два");
+        assert_eq!(clip[0].words[2].end, 2.01);
+        let cut = remap_cues_with_cuts_and_speed(&data, 1.0, 3.0, &[(0.0,1.0),(2.0,3.0)], 1.5);
+        assert_eq!(cut[0].text, "раз два");
+        assert!(ass_text_cue(&cut[0], &ass_spec("karaoke"), 20).contains("два"));
     }
 
     #[test]
