@@ -112,16 +112,17 @@ jobs:
           $broken.WaitForExit()
           "closed-pipe exit: $($broken.ExitCode)"
           if ($broken.ExitCode -ne 0) { throw "CLI падает при закрытом пайпе: $($broken.ExitCode)" }
-      - name: Субтитры и Whisper (Windows)
+      - name: Субтитры и TinyASR (Windows)
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Speech
           $sp = New-Object System.Speech.Synthesis.SpeechSynthesizer
           $sp.SetOutputToWaveFile("$env:TEMP\speech.wav")
-          $sp.Speak("This is a CatCut subtitle test. We are checking the Windows build today.")
+          $sp.Speak("This is a CatCut subtitle test. We are checking the Windows build today. This recording checks whether the app can transcribe a short video, find a highlight and render a clip with captions.")
           $sp.Dispose()
           $ff = "app/src-tauri/resources/ffmpeg.exe"
-          & $ff -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=640x360:rate=30:duration=10" -i "$env:TEMP\speech.wav" -shortest -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "$env:TEMP\speech.mp4"
+          & $ff -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=640x360:rate=30:duration=15" -i "$env:TEMP\speech.wav" -af apad -shortest -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "$env:TEMP\speech.mp4"
+          if ($LASTEXITCODE -ne 0) { throw "не удалось создать видео с речью" }
           & "app/src-tauri/target/release/catcut.exe" --selftest "$env:TEMP\speech.mp4" --top 1 --subs --lang en --outdir "$env:TEMP\subs-out" 2>&1 | Tee-Object -Variable subsLog
           $subsLog | Out-File -Encoding utf8 subs.log
           if ($LASTEXITCODE -ne 0) { throw "selftest с субтитрами упал: $LASTEXITCODE" }

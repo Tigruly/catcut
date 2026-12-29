@@ -143,7 +143,8 @@ $p = $null
 $qaDir = Join-Path $env:TEMP "catcut-qa"
 try {
     Set-DesktopResolution
-    $video = Join-Path $env:TEMP "smoke.mp4"
+    # GUI включает субтитры по умолчанию. В smoke.mp4 только тон без речи.
+    $video = Join-Path $env:TEMP "speech.mp4"
     if (-not (Test-Path $video)) { throw "нет тестового видео $video" }
     if (-not (Test-Path $exe)) { throw "нет exe $exe" }
 
@@ -202,6 +203,9 @@ try {
     if ($p.HasExited) { throw "CatCut упал во время экспорта (код $($p.ExitCode))" }
     if (-not (Test-Path $export)) {
         $problems += "экспорт не дошёл до qa-дампа за 240 с"
+    } else {
+        $result = Get-Content $export -Raw | ConvertFrom-Json
+        if ($result.error) { $problems += "ошибка экспорта: $($result.error)" }
     }
     $newMp4 = Find-NewMp4 $beforeMp4
     if (-not $newMp4) {
