@@ -206,7 +206,7 @@ export function SourceStage({
               Новый проект
             </button>
           ) : null}
-          <span className="sec-note">локально · без облака</span>
+          <span className="sec-note">видео и ссылки</span>
         </div>
       </div>
 
@@ -465,7 +465,7 @@ export function SourceStage({
           <div className="note">
             {source
               ? 'Источник готов: можно найти моменты автоматически или сразу вырезать вручную.'
-              : 'Ссылка или файл, дальше всё локально.'}
+              : 'Вставьте ссылку или выберите файл.'}
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
             <button className="btn" disabled={!source} onClick={onEditor}>
@@ -571,8 +571,7 @@ export function SourceInspector({
           <div className="src-note">
             <Check size={13} />
             <span>
-              Всё считается локально: ни видео, ни звук не уходят в сеть. После автопоиска вы можете
-              добавить свои моменты в Свободном редакторе.
+              Распознавание выполняется на устройстве. После поиска вы можете изменить границы клипов в редакторе.
             </span>
           </div>
         </div>

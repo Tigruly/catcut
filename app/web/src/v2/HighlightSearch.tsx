@@ -59,8 +59,8 @@ export function HighlightSearch({ onDone }: { onDone?: () => void }) {
       </div>
       <div className="sec-sub">
         {ai.provider === 'gigachat' ? 'Текст будет отправлен в GigaChat. ' : ''}В пачку войдут
-        лучшие моменты длиной {s.length.min}–{s.length.max} с с готовыми постами. Старые клипы
-        останутся в проекте.
+        лучшие моменты длиной {s.length.min}–{s.length.max} с. Для каждого подготовим пост.
+        Остальные клипы останутся в проекте.
       </div>
       {busy ? (
         <button

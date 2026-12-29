@@ -1,7 +1,7 @@
 import { Delivery } from './Delivery';
 import { readBatch, saveBatch, processBatch, type Rendered } from '@/lib/batch';
 import { fmtClock } from '@/lib/format';
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { Radar, FolderOpen } from 'lucide-react';
 import { useSession } from '@/state';
 import { useAI, providers } from '@/lib/ai';
@@ -16,6 +16,7 @@ export function Autopilot() {
   const [batch, setBatch] = useState(readBatch);
   const [automatic, setAutomatic] = useState(false);
   const [folder, setFolder] = useState('');
+  const [monitor, setMonitor] = useState(false);
   const [region, setRegion] = useState('US');
   const [topic, setTopic] = useState('Интервью, истории, подкасты');
   const [candidates, setCandidates] = useState<Candidate[]>([]);
@@ -119,7 +120,8 @@ export function Autopilot() {
         Math.max(60, s.length.min),
         batch.history,
         setMessage,
-        () => stop.current
+        () => stop.current,
+        automatic
       );
       if (stop.current) return;
       setCandidates(list);
@@ -129,11 +131,25 @@ export function Autopilot() {
       }
       setMessage(list.length ? 'Отобрано видео: ' + list.length : 'Новых подходящих видео нет.');
     } catch (e) {
+      setMonitor(false);
       setMessage(String(e));
     } finally {
       setBusy(false);
     }
   };
+  // The timer is active only during this app session and never replaces an unprocessed queue.
+  const scanRef = useRef(search);
+  scanRef.current = search;
+  const paused =
+    disabled || pending.some(v => !v.score) || !ai.model || ai.provider === 'off' || !automatic;
+  useEffect(() => {
+    if (!monitor || paused) return;
+    const timer = window.setTimeout(() => void scanRef.current(), 60 * 60 * 1000);
+    return () => window.clearTimeout(timer);
+  }, [monitor, paused]);
+  useEffect(() => {
+    setMonitor(false);
+  }, [ai.provider, ai.model, topic, region, folder]);
   const attach = async (index: number) => {
     try {
       const picked = await invoke<PickedMedia>('pick_source');
@@ -150,15 +166,22 @@ export function Autopilot() {
       <summary>
         <Radar size={17} />
         <b>Автопилот</b>
-        <span>Поиск видео · очередь из двух исходников</span>
+        <span>
+          {busy
+            ? message
+            : monitor
+              ? 'Мониторинг YouTube'
+              : 'Поиск видео · очередь из двух исходников'}
+        </span>
       </summary>
       <div className="sec cc-ai">
         <div className="sec-sub">
-          Сначала смотрим популярные видео региона, затем последние публикации до 100 подписок
-          YouTube. Порог отбора — 75 из 100. Подключите аккаунт и модель в настройках.
+          Ищем в популярном и среди последних видео до 100 подписок YouTube. Порог отбора — 75 из
+          100.
         </div>
         <div className="cc-row">
           <input
+            title="Код страны для популярных видео YouTube"
             aria-label="Регион YouTube"
             style={{ maxWidth: 54 }}
             value={region}
@@ -180,8 +203,8 @@ export function Autopilot() {
           </button>
         </div>
         <div className="sec-sub">
-          CatCut найдёт оригиналы с именем ID.mp4 или «Название [ID].mp4» в этой папке. Можно
-          указать файл вручную. Используйте видео, которые вправе нарезать и публиковать.
+          Используйте свои или лицензированные оригиналы. Для привязки укажите файл или назовите его
+          «Название [ID].mp4».
         </div>
         <div className="cc-row">
           <button
@@ -189,13 +212,14 @@ export function Autopilot() {
             disabled={disabled || ai.provider === 'off' || !ai.model || region.length !== 2}
             onClick={() => void search()}
           >
-            Найти два видео · {providers[ai.provider]}
+            Найти два видео {ai.provider !== 'off' && '· ' + providers[ai.provider]}
           </button>
           {busy && (
             <button
               className="chip"
               onClick={() => {
                 stop.current = true;
+                setMonitor(false);
                 setMessage('Останавливаю после текущего запроса…');
               }}
             >
@@ -220,14 +244,44 @@ export function Autopilot() {
               style={{ width: 'auto' }}
               disabled={busy || !folder}
               checked={automatic}
-              onChange={e => setAutomatic(e.target.checked)}
+              onChange={e => {
+                setAutomatic(e.target.checked);
+                setMonitor(false);
+              }}
             />{' '}
-            Сразу нарезать, если найдены оба оригинала
+            Искать только в папке и нарезать найденную пару
           </label>
         </div>
+        {automatic && (
+          <label className="sec-sub">
+            <input
+              type="checkbox"
+              style={{ width: 'auto' }}
+              checked={monitor}
+              disabled={!ai.model || ai.provider === 'off'}
+              onChange={e => setMonitor(e.target.checked)}
+            />{' '}
+            Проверять каждый час, пока открыт CatCut. Добавленные вручную файлы ставят поиск на
+            паузу.
+          </label>
+        )}
+        <div className="cc-steps">
+          <span>
+            <b>01</b> Речь · {candidates.filter(c => c.path).length}/2
+          </span>
+          <span>
+            <b>02</b> Отбор · {s.length.min}–{s.length.max} с
+          </span>
+          <span>
+            <b>03</b> MP4 · {s.format}
+          </span>
+        </div>
         <div className="sec-sub">
-          Оба исходника распознаются по очереди. Затем модель выбирает клипы, CatCut сохраняет MP4 в
-          формате {s.format} с обычным кадрированием.{' '}
+          {ai.provider === 'off' || !ai.model
+            ? 'Выберите модель в настройках, чтобы начать поиск и нарезку. '
+            : ''}
+          {monitor ? (paused ? 'Мониторинг на паузе. ' : 'Мониторинг включён. ') : ''}
+          Экспорт с обычным кадрированием.{' '}
           {ai.provider === 'gigachat' ? 'Текст будет отправлен в GigaChat.' : ''}
         </div>
         {message && (

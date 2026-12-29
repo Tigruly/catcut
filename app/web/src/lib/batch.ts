@@ -66,9 +66,20 @@ export async function processBatch(
       continue;
     }
     const moments = picks.map((m, i) => ({ ...m, id: i + 1 }));
+    // Separate output even when two videos have the same title or the same generated hook.
+    const project =
+      'CatCut-' +
+      Date.now() +
+      '-' +
+      (index + 1) +
+      '-' +
+      stemOf(v.path!)
+        .replace(/[^\p{L}\p{N} _-]/gu, '_')
+        .slice(0, 40)
+        .trim();
     const options = {
       input: v.path,
-      project: stemOf(v.path!),
+      project,
       format: s.format,
       composition: 'clean',
       moments: moments.map(m => ({
@@ -77,7 +88,7 @@ export async function processBatch(
         hashtags: m.hashtags,
         reason: m.reason,
       })),
-      outputDir: s.outputDir || null,
+      outputDir: s.outputDir ? s.outputDir.replace(/[\\/]+$/, '') + '/' + project : null,
       subs: {
         enabled: s.subs.enabled,
         srt,

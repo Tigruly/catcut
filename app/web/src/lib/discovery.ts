@@ -56,7 +56,8 @@ export async function discover(
   minSeconds: number,
   history: string[],
   progress: (msg: string) => void,
-  stop: () => boolean
+  stop: () => boolean,
+  requireLocal = false
 ) {
   const seen = new Set(history),
     result: Candidate[] = [];
@@ -75,6 +76,7 @@ export async function discover(
     page = data.next;
     const videos = data.videos.filter(v => {
       if (seen.has(v.id) || seconds(v.duration) < minSeconds) return false;
+      if (requireLocal && !localCopy(paths, v.id)) return false;
       seen.add(v.id);
       return true;
     });

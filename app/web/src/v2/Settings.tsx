@@ -95,7 +95,7 @@ export function SettingsStage() {
       <div className="stagebar">
         <div className="pill">
           <Gauge size={13} />
-          <b>Производительность и система</b>
+          <b>Модели, аккаунты и система</b>
         </div>
         <div className="sb-right">
           <span className="sec-note">настройки CatCut</span>

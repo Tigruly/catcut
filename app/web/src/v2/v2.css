@@ -5310,3 +5310,11 @@
 .v2 .cc-radar[open] summary::after { content:'−'; }
 .v2 .cc-radar .sec.cc-ai { padding:14px 0 0; border:0; }
 .v2 .cc-result { display:grid; border-left:2px solid #23bfce; background:#141c25; gap:6px; font-size:13px; padding:10px 12px; overflow-wrap:anywhere; }
+.v2 .cc-steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(112px,1fr)); gap:6px; }
+.v2 .cc-steps span { padding:9px; font-size:11px; background:#10151d; border-radius:6px; color:#d5deeb; font-variant-numeric:tabular-nums; }
+.v2 .cc-steps b { margin-right:5px; color:var(--v2-accent); }
+.v2 .cc-ai .sec-sub { color:#abb9cc; font-size:12px; }
+.v2 .cc-ai label input[type=checkbox] { vertical-align:middle; accent-color:var(--v2-accent); }
+.v2 .cc-ai input:not([type=checkbox]) { min-width:90px; }
+.v2 .cc-ai input[aria-label="Регион YouTube"] { min-width:50px; }
+.v2 .cc-ai .btn-accent { white-space:normal; height:auto; min-height:32px; }
