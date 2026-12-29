@@ -20,6 +20,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/src-tauri
+      - name: TinyASR
+        run: python scripts/tinyasr.py
       - name: Ресурсы (ffmpeg, yt-dlp, whisper, модель)
         shell: pwsh
         run: |

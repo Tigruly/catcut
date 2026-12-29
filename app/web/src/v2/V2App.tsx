@@ -273,7 +273,7 @@ export function V2App() {
             download: 'Скачивание видео',
             analyze: 'Поиск вирусных моментов',
             export: 'Рендер роликов',
-            transcribe: 'Распознавание речи (Whisper)',
+            transcribe: 'Распознавание речи',
             cancel: 'Остановка процесса',
           } as Record<string, string>
         )[runningJob.phase] ?? 'Обработка';
@@ -1952,13 +1952,12 @@ export function V2App() {
 
                     {whisperReady === true && s.transcript.status !== 'error' ? (
                       <div className="sec-sub" style={{ marginTop: 8, color: '#7BE3AE' }}>
-                        ✓ Встроена локальная модель Whisper Small (работает на вашем Mac без
-                        интернета и облака).
+                        ✓ Распознавание речи доступно без интернета.
                       </div>
                     ) : whisperReady === false ? (
                       <div className="callout" style={{ marginTop: 8 }}>
                         <p>
-                          Локальная модель Whisper не найдена в ресурсах приложения. Вы всё равно
+                          Локальная модель Движок распознавания не найдена в ресурсах приложения. Вы всё равно
                           можете добавить реплики кнопкой «+ Своя реплика» или загрузить{' '}
                           <code>.srt</code>.
                         </p>

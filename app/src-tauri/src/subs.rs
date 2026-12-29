@@ -227,6 +227,7 @@ fn cache_path(dir: &Path, source: &Path, lang: &str) -> Result<PathBuf, String> 
         .file_stem()
         .map(|value| value.to_string_lossy().into_owned())
         .unwrap_or_else(|| "clip".to_string());
+    let lang = if crate::speech::tiny() { format!("tiny-v1-{lang}") } else { lang.to_owned() };
     let name = format!(
         "{}-{}-{}-{}.srt",
         safe_file_stem(&stem),
@@ -473,7 +474,7 @@ pub fn transcribe_with_options(
 ) -> Result<Transcript, String> {
     ensure_file(source)?;
     let lang = normalize_lang(lang)?;
-    let tools = WhisperTools::discover()?;
+    let use_tiny = crate::speech::tiny();
 
     let info = crate::media::probe(tc, source).ok();
     if let Some(ref m) = info {
@@ -499,6 +500,16 @@ pub fn transcribe_with_options(
             }
         }
     }
+
+    let tiny = if use_tiny { Some(crate::speech::Tiny::load(lang=="auto")?) } else { None };
+    let tools = if use_tiny { None } else { Some(WhisperTools::discover()?) };
+    let recognize = |wav: &Path, srt: &Path, pct: &mut dyn FnMut(f64)| {
+        if let Some(model) = tiny.as_ref() {
+            model.run(wav, &lang, srt, pct)
+        } else {
+            run_whisper_wav(tc, tools.as_ref().unwrap(), wav, &lang, srt, pct)
+        }
+    };
 
     // Проверяем, выгодно ли распознать только окна выбранных клипов.
     let merged_wins = windows
@@ -566,7 +577,7 @@ pub fn transcribe_with_options(
                 idx + 1,
                 total_wins
             );
-            let res = run_whisper_wav(tc, &tools, &wav, &lang, &seg_srt, &mut |wp| {
+            let res = recognize(&wav, &seg_srt, &mut |wp| {
                 let cur = (base_share + span_share * (0.2 + (wp / 100.0) * 0.8)) * 95.0;
                 progress(cur.clamp(2.0, 98.0), &recog_msg);
             });
@@ -625,9 +636,10 @@ pub fn transcribe_with_options(
         return Err(format!("не удалось подготовить звук для распознавания: {err}"));
     }
 
-    progress(20.0, "Локальное распознавание речи (офлайн Whisper)…");
-    let cues_res = run_whisper_wav(tc, &tools, &wav, &lang, &full_srt_path, &mut |percent| {
-        progress(20.0 + percent * 0.78, "Локальное распознавание речи (офлайн Whisper)…");
+    let message = if use_tiny { "Распознаю речь · TinyASR" } else { "Распознаю речь · Whisper" };
+    progress(20.0, message);
+    let cues_res = recognize(&wav, &full_srt_path, &mut |percent| {
+        progress(20.0 + percent * 0.78, message);
     });
     let _ = fs::remove_file(&wav);
     let cues = cues_res?;
@@ -1450,7 +1462,7 @@ pub fn write_clip_ass(
 
 /// Есть ли в этой сборке локальный движок распознавания речи и офлайн-модель.
 pub fn whisper_available() -> bool {
-    WhisperTools::discover().is_ok()
+    crate::speech::tiny() || WhisperTools::discover().is_ok()
 }
 
 fn find_whisper_cli() -> Result<PathBuf, String> {
@@ -1589,7 +1601,7 @@ fn find_whisper_model() -> Result<PathBuf, String> {
 }
 
 /// Пути: env → рядом с бинарником (dev и .app/Contents/Resources) → вверх по дереву → cwd.
-fn candidates(bundled_rel: &str, dev_rel: &str, tried: &mut Vec<PathBuf>) -> Vec<PathBuf> {
+pub(crate) fn candidates(bundled_rel: &str, dev_rel: &str, tried: &mut Vec<PathBuf>) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     let mut push = |path: PathBuf| {
         if !out.contains(&path) {

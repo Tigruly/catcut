@@ -77,6 +77,15 @@ export function SettingsStage() {
   const activeThreads = Math.max(1, Math.min(cpu, Math.floor((cpu * s.settings.limit) / 100)));
   const niceLevel = Math.round(((100 - s.settings.limit) / 80) * 15);
   const sliderPct = Math.max(0, Math.min(100, ((s.settings.limit - 20) / 80) * 100));
+  type Engine = {tinyasr:boolean; whisper:boolean; selected:string};
+  const [engine, setEngine] = useState<Engine | null>(null);
+  useEffect(() => {
+    if (isTauri()) void invoke<Engine>('speech_engine', {choice:null}).then(setEngine).catch(()=>setEngine(null));
+  }, []);
+  const chooseEngine = async (choice:string) => {
+    try { setEngine(await invoke<Engine>('speech_engine', {choice})); }
+    catch (e) { s.setNotice(String(e)); }
+  };
   const [reportOpen, setReportOpen] = useState(false);
 
   return (
@@ -144,15 +153,22 @@ export function SettingsStage() {
         <div className="sec" style={{ padding: 0, borderBottom: 0 }}>
           <div className="sec-h">
             <div className="sec-t">Распознавание речи</div>
-            <span className="sec-note">локально · Whisper Small</span>
+            <span className="sec-note">офлайн · RU / EN</span>
           </div>
-          <div className="avail">
-            <span>Локальная модель (RU / EN · офлайн)</span>
-            <span className="st ok">
-              <Check size={11} />
-              {activeThreads} из {cpu} потоков
-            </span>
-          </div>
+          {(['tinyasr', 'whisper'] as const).map(id => (
+            <button key={id} className={cn('opt', engine?.selected === id && 'on')}
+              style={{width:'100%',textAlign:'left'}}
+              disabled={!engine?.[id] || s.transcript.status === 'running' || s.analysis.status === 'running' || s.exportState.status === 'running'}
+              onClick={() => void chooseEngine(id)}>
+              <span className="rad" />
+              <span className="ot">
+                <b>{id === 'tinyasr' ? 'TinyASR' : 'Whisper Small'}</b>
+                <i>{engine && !engine[id] ? 'Нет модели в сборке' : id === 'tinyasr' ? 'Время каждого слова · определение языка' : 'Резервная модель · whisper.cpp'}</i>
+              </span>
+              {engine?.selected === id && <Check size={14} />}
+            </button>
+          ))}
+          <div className="sec-sub">Для уже созданных субтитров запустите распознавание повторно.</div>
         </div>
 
         <div className="sec" style={{ padding: 0, borderBottom: 0 }}>
@@ -209,7 +225,7 @@ export function SettingsStage() {
             ))}
           </div>
           <div className="sec-sub" style={{ marginTop: 8 }}>
-            Действует на декодеры, склейку 50/50, субтитры, Whisper, анализ, прокси предпросмотра и
+            Действует на декодеры, склейку 50/50, субтитры, распознавание, анализ, прокси предпросмотра и
             трекинг лица.
           </div>
         </div>
@@ -352,7 +368,7 @@ export function SettingsInspector() {
                 </span>
               </div>
               <div className="avail">
-                <span>Whisper (Vulkan / CPU)</span>
+                <span>Распознавание речи</span>
                 <span className="st ok">авто</span>
               </div>
               <div className="avail">

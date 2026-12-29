@@ -30,3 +30,4 @@ app/src-tauri/resources/whisper-cli
 app/src-tauri/resources/whisper-cli.exe
 app/src-tauri/resources/local_whisper/
 app/src-tauri/resources/models/
+app/src-tauri/vendor/tinyasr/

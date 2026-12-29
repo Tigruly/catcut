@@ -164,7 +164,7 @@ export function useExportRunner({
       const ready = await invoke<boolean>('whisper_available').catch(() => true);
       if (!ready) {
         subsEnabled = false;
-        setNotice('Whisper не найден в этой сборке — ролик соберётся без субтитров.');
+        setNotice('Движок распознавания не найден в этой сборке — ролик соберётся без субтитров.');
       }
     }
 

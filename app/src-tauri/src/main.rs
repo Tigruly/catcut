@@ -20,6 +20,7 @@ mod projects;
 mod publish;
 mod resources;
 mod selftest;
+mod speech;
 mod subs;
 mod ytdlp;
 
@@ -166,6 +167,7 @@ fn run_app() -> Result<(), String> {
             /* Раньше отчёты уходили через встроенного бота, и токен лежал в
                notify.json. Бота больше нет — удаляем старый файл с секретом. */
             if let Ok(base) = app.path().app_data_dir() {
+                speech::init(&base);
                 let _ = std::fs::remove_file(base.join("notify.json"));
             }
             let log_handle = app.handle().clone();
@@ -273,6 +275,7 @@ fn run_app() -> Result<(), String> {
             commands::pick_music,
             commands::cache_info,
             commands::clear_cache,
+            speech::speech_engine,
             commands::whisper_available,
             commands::preview_proxy,
             commands::prepare_preview,

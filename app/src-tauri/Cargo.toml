@@ -8,6 +8,7 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+tinyasr = { path = "vendor/tinyasr" }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
@@ -22,3 +23,6 @@ sysinfo = { version = "0.33", default-features = false, features = ["system", "d
 lto = "thin"
 codegen-units = 1
 strip = true
+
+[profile.dev.package.tinyasr]
+opt-level = 3

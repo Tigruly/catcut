@@ -518,7 +518,7 @@ export function SourceInspector({
           </div>
           <div className="sec-sub" style={{ marginTop: 2 }}>
             {s.useSpeechSearch
-              ? 'Whisper анализирует хуки, эмоции, цифры и отсекает рекламные вставки.'
+              ? 'CatCut анализирует хуки, эмоции, цифры и отсекает рекламные вставки.'
               : 'Быстрый режим только по всплескам громкости и паузам (секунды).'}
           </div>
         </div>
