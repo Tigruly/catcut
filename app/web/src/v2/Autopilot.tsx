@@ -1,3 +1,5 @@
+import { readBatch, saveBatch, processBatch } from '@/lib/batch';
+import { fmtClock } from '@/lib/format';
 import { useRef, useState } from 'react';
 import { Radar, FolderOpen } from 'lucide-react';
 import { useSession } from '@/state';
@@ -10,6 +12,8 @@ import type { PickedMedia } from '@/types';
 export function Autopilot() {
   const s = useSession(),
     ai = useAI();
+  const [batch, setBatch] = useState(readBatch);
+  const [automatic, setAutomatic] = useState(false);
   const [folder, setFolder] = useState('');
   const [region, setRegion] = useState('US');
   const [topic, setTopic] = useState('Интервью, истории, подкасты');
@@ -31,6 +35,63 @@ export function Autopilot() {
       setMessage(String(e));
     }
   };
+  const cut = async (list: Candidate[]) => {
+    let current = batch;
+    await processBatch(
+      list,
+      s,
+      ai,
+      setMessage,
+      () => stop.current,
+      (id, clips) => {
+        current = {
+          history: [...current.history, id].slice(-2000),
+          renders: [...clips, ...current.renders].slice(0, 200),
+        };
+        setBatch(current);
+        saveBatch(current);
+      }
+    );
+    setMessage(
+      stop.current
+        ? 'Остановлено.'
+        : 'Новых клипов: ' + current.renders.filter(r => list.some(v => v.id === r.source)).length
+    );
+  };
+  const manualCut = async () => {
+    setBusy(true);
+    stop.current = false;
+    try {
+      await cut(candidates.filter(v => !batch.history.includes(v.id)));
+    } catch (e) {
+      setMessage(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const addLocal = async () => {
+    try {
+      const picked = await invoke<PickedMedia>('pick_source');
+      if (!picked) return;
+      if (candidates.some(v => v.path === picked.path)) throw Error('Этот файл уже в очереди.');
+      setCandidates(old => [
+        ...old,
+        {
+          id: crypto.randomUUID(),
+          title: basename(picked.path),
+          description: '',
+          date: '',
+          duration: '',
+          channel: 'Локальный файл',
+          reason: '',
+          score: 0,
+          path: picked.path,
+        },
+      ]);
+    } catch (e) {
+      setMessage(String(e));
+    }
+  };
   const search = async () => {
     stop.current = false;
     setBusy(true);
@@ -43,12 +104,16 @@ export function Autopilot() {
         topic,
         paths ?? [],
         Math.max(60, s.length.min),
-        [],
+        batch.history,
         setMessage,
         () => stop.current
       );
       if (stop.current) return;
       setCandidates(list);
+      if (automatic && list.length === 2 && list.every(v => v.path)) {
+        await cut(list);
+        return;
+      }
       setMessage(list.length ? 'Отобрано видео: ' + list.length : 'Новых подходящих видео нет.');
     } catch (e) {
       setMessage(String(e));
@@ -128,6 +193,30 @@ export function Autopilot() {
             <span className="sec-sub">Темы и описания будут отправлены в GigaChat.</span>
           )}
         </div>
+        <div className="cc-row">
+          <button
+            className="chip"
+            disabled={disabled || candidates.length >= 2}
+            onClick={() => void addLocal()}
+          >
+            + Локальный файл
+          </button>
+          <label className="sec-sub">
+            <input
+              type="checkbox"
+              style={{ width: 'auto' }}
+              disabled={busy || !folder}
+              checked={automatic}
+              onChange={e => setAutomatic(e.target.checked)}
+            />{' '}
+            Сразу нарезать, если найдены оба оригинала
+          </label>
+        </div>
+        <div className="sec-sub">
+          Оба исходника распознаются по очереди. Затем модель выбирает клипы, CatCut сохраняет MP4 в
+          формате {s.format} с обычным кадрированием.{' '}
+          {ai.provider === 'gigachat' ? 'Текст будет отправлен в GigaChat.' : ''}
+        </div>
         {message && (
           <div role="status" className="sec-sub">
             {message}
@@ -136,20 +225,29 @@ export function Autopilot() {
         {candidates.map((v, i) => (
           <div className="cc-result" key={v.id}>
             <div className="sec-note">
-              {v.channel} · {v.score}/100 · {v.id}
+              {v.channel} {v.score > 0 ? ' · ' + v.score + '/100 · ' + v.id : ''}
             </div>
             <b>{v.title}</b>
             <div className="sec-sub">{v.reason}</div>
             <div className="cc-row">
+              {v.score > 0 && (
+                <button
+                  className="chip"
+                  onClick={() =>
+                    void invoke('open_url', {
+                      url: 'https://www.youtube.com/watch?v=' + v.id,
+                    }).catch(e => setMessage(String(e)))
+                  }
+                >
+                  YouTube
+                </button>
+              )}
               <button
                 className="chip"
-                onClick={() =>
-                  void invoke('open_url', { url: 'https://www.youtube.com/watch?v=' + v.id }).catch(
-                    e => setMessage(String(e))
-                  )
-                }
+                disabled={busy}
+                onClick={() => setCandidates(old => old.filter(c => c.id !== v.id))}
               >
-                YouTube
+                Убрать
               </button>
               <button disabled={disabled} className="chip" onClick={() => void attach(i)}>
                 {v.path ? basename(v.path) : 'Указать оригинал'}
@@ -157,6 +255,44 @@ export function Autopilot() {
             </div>
           </div>
         ))}
+        {candidates.length > 0 && (
+          <button
+            className="btn-accent"
+            disabled={
+              disabled ||
+              !ai.model ||
+              ai.provider === 'off' ||
+              candidates.some(v => !v.path) ||
+              candidates.every(v => batch.history.includes(v.id))
+            }
+            onClick={() => void manualCut()}
+          >
+            Нарезать очередь
+          </button>
+        )}
+        {batch.renders.length > 0 && (
+          <details>
+            <summary>Готовые клипы · {batch.renders.length}</summary>
+            {batch.renders.map(r => (
+              <div key={r.path} className="cc-result">
+                <b>
+                  {fmtClock(r.moment.start)} – {fmtClock(r.moment.end)} · {r.moment.hook}
+                </b>
+                <div className="sec-sub">
+                  {r.moment.description} {r.moment.hashtags?.join(' ')}
+                </div>
+                <button
+                  className="chip"
+                  onClick={() =>
+                    void invoke('open_folder', { path: r.folder }).catch(e => setMessage(String(e)))
+                  }
+                >
+                  Открыть папку
+                </button>
+              </div>
+            ))}
+          </details>
+        )}
       </div>
     </details>
   );
