@@ -27,7 +27,7 @@ import {
 
 import './v2.css';
 import { CameraKeys } from './CameraKeys';
-import { atX, correctedX, clipKeys } from '@/lib/cropKeys';
+import { atX, correctedX, clipKeys, putKey, nearKey } from '@/lib/cropKeys';
 import { CompositionPlayer, type CompositionPlayerHandle } from '@/components/CompositionPlayer';
 import { useAssetUrl } from '@/hooks/useAssetUrl';
 /* Экраны грузятся отдельными чанками: стартовый JS меньше, первый кадр
@@ -594,6 +594,10 @@ export function V2App() {
     hasValidFaceTraj && faceTraj ? atX(faceTraj.points, t, crop.panX) : crop.panX, hasValidFaceTraj);
   const effectiveCropX = cameraX(clipElapsed);
 
+  const cameraDrag = useRef<{ pointer: number; left: number; x: number; t: number; id: number } | null>(null);
+  const movedCamera = useRef(false);
+  const panRange = frameW * (Math.max(1, srcAspect / slotAspect) * crop.zoom / 100 - 1);
+  const canPan = active && tab === 'crop' && s.composition !== 'blur' && panRange > 1;
   const runFaceScan = async (overrideKey?: string) => {
     if (!s.source || !cropTarget || !isTauri()) return;
     const keyToSave = overrideKey ?? faceScanKey;
@@ -1009,9 +1013,33 @@ export function V2App() {
                     height: frameH,
                     position: 'relative',
                     userSelect: 'none',
-                    cursor: 'pointer',
+                    cursor: canPan ? 'ew-resize' : 'pointer',
+                    touchAction: canPan ? 'pan-y' : undefined,
                   }}
-                  onClick={() => compPlayerRef.current?.togglePlay()}
+                  onPointerDown={e => {
+                    movedCamera.current = false;
+                    if (!active || !canPan || e.button !== 0 || !e.isPrimary || (e.target as Element).closest('button')) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    if (s.composition === 'dual' && e.clientY > rect.top + rect.height/2) return;
+                    const t = active.start + clipElapsed;
+                    cameraDrag.current = {pointer:e.pointerId, left:e.clientX, x:effectiveCropX,
+                      t:keys.find(k=>nearKey(k.t,t))?.t ?? t, id:active.id};
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  }}
+                  onPointerMove={e => {
+                    const d = cameraDrag.current;
+                    if (!d || d.pointer !== e.pointerId || !canPan || active?.id !== d.id) return;
+                    const dx = e.clientX-d.left;
+                    if (Math.abs(dx)<4 && !movedCamera.current) return;
+                    if (!movedCamera.current) compPlayerRef.current?.pause();
+                    movedCamera.current = true;
+                    s.setCameraKeys(d.id, putKey(keys,d.t,d.x-dx*100/panRange));
+                  }}
+                  onLostPointerCapture={() => { cameraDrag.current = null; }}
+                  onClick={() => {
+                    if (!movedCamera.current) compPlayerRef.current?.togglePlay();
+                    movedCamera.current = false;
+                  }}
                 >
                   {s.source ? (
                     <CompositionPlayer
@@ -2497,7 +2525,7 @@ export function V2App() {
                         title={
                           faceAvailable
                             ? 'Авто-слежение за говорящим лицом'
-                            : 'На Windows авто-слежение пока недоступно — двигайте кадр ползунками'
+                            : 'Детектор лица недоступен'
                         }
                         onClick={() => {
                           if (faceAvailable) patchCrop({ track: !crop.track });
@@ -2506,9 +2534,7 @@ export function V2App() {
                     </div>
                     {!faceAvailable ? (
                       <div className="sec-sub" style={{ marginTop: 6, color: '#FFE66D' }}>
-                        На этой системе авто-слежение недоступно (оно работает на macOS через Apple
-                        Vision). Двигайте кадр вручную ползунками X и Y — экспорт возьмёт ровно то,
-                        что видно в превью.
+                        Детектор лица недоступен. Перетащите кадр по горизонтали или добавьте точки камеры вручную.
                       </div>
                     ) : null}
                     <div className="range" style={{ marginTop: 8 }}>
