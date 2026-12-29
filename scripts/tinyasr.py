@@ -3,8 +3,9 @@ import gzip
 import hashlib
 from pathlib import Path
 import shutil
-import subprocess
-import tempfile
+import json
+from concurrent.futures import ThreadPoolExecutor
+import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,34 +17,37 @@ FILES = {
     "tinylid.bin": "fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc",
 }
 
+def download(name, dest, digest):
+    if dest.exists() and hashlib.sha256(dest.read_bytes()).hexdigest() == digest:
+        return
+    url = f"https://raw.githubusercontent.com/dkaraush/tinyasr/{REV}/{name}"
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as raw:
+                data = raw.read()
+            if name.endswith(".gz"):
+                data = gzip.decompress(data)
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise ValueError(f"TinyASR: incorrect checksum for {name}")
+            dest.parent.mkdir(exist_ok=True, parents=True)
+            dest.write_bytes(data)
+            return
+        except OSError:
+            if attempt == 2:
+                raise
+            time.sleep(2**attempt)
+
+
 def install():
     vendor = APP / "vendor" / "tinyasr"
-    if not (vendor / "VERSION").exists() or (vendor / "VERSION").read_text() != REV:
-        with tempfile.TemporaryDirectory() as work:
-            def git(*args):
-                subprocess.run(["git", *args], cwd=work, check=True)
-            git("init", "-q")
-            git("remote", "add", "origin", "https://github.com/dkaraush/tinyasr.git")
-            git("config", "remote.origin.promisor", "true")
-            git("config", "remote.origin.partialclonefilter", "blob:none")
-            git("fetch", "--depth=1", "--filter=blob:none", "origin", REV)
-            git("checkout", "FETCH_HEAD", "--", "src", "Cargo.toml", "LICENSE")
-            shutil.copytree(Path(work)/"src", vendor/"src", dirs_exist_ok=True)
-            for name in ("Cargo.toml", "LICENSE"):
-                shutil.copyfile(Path(work)/name, vendor/name)
-            (vendor/"VERSION").write_text(REV)
+    files = json.loads((ROOT / "scripts" / "tinyasr-files.json").read_text())
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        tasks = [pool.submit(download, name, vendor/name, sha) for name, sha in files.items()]
+        for task in tasks:
+            task.result()
     models = APP / "resources" / "models"
-    models.mkdir(exist_ok=True, parents=True)
     for name, digest in FILES.items():
-        dest = models / name
-        if dest.exists() and hashlib.sha256(dest.read_bytes()).hexdigest() == digest:
-            continue
-        url = f"https://raw.githubusercontent.com/dkaraush/tinyasr/{REV}/models/{name}.gz"
-        with urllib.request.urlopen(url, timeout=120) as raw:
-            data = gzip.decompress(raw.read())
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError(f"TinyASR: incorrect checksum for {name}")
-        dest.write_bytes(data)
+        download(f"models/{name}.gz", models/name, digest)
     for license_path in (ROOT / "docs" / "licenses").glob("*-LICENSE.txt"):
         shutil.copyfile(license_path, models/license_path.name)
 
