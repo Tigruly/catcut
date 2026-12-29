@@ -1,3 +1,4 @@
+import { AISettings } from "./AISettings";
 import { Check, Gauge, Trash2, TriangleAlert, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -96,7 +97,7 @@ export function SettingsStage() {
           <b>Производительность и система</b>
         </div>
         <div className="sb-right">
-          <span className="sec-note">локально · без облака</span>
+          <span className="sec-note">настройки CatCut</span>
         </div>
       </div>
 
@@ -110,6 +111,7 @@ export function SettingsStage() {
           alignContent: 'start',
         }}
       >
+        <AISettings />
         <div className="plat">
           <span className="os">{OS_LABEL}</span>
           <span className="pt">

@@ -3,6 +3,7 @@
 //! CatCut — файл или ссылка → моменты → вертикальные клипы
 //! с субтитрами, всё локально.
 
+mod ai;
 mod analyze;
 mod bench;
 mod commands;
@@ -241,6 +242,8 @@ fn run_app() -> Result<(), String> {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            ai::ai_models,
+            ai::ai_complete,
             commands::pick_source,
             commands::pick_second,
             commands::pick_seconds,
