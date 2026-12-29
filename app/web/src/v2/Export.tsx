@@ -1,3 +1,4 @@
+import { AiPost } from './AiPost';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -871,6 +872,7 @@ function PostPanel({
         </span>
       </div>
 
+      <AiPost key={JSON.stringify([s.source?.path,moment.id,moment.start,moment.end])} moment={moment}/>
       <div className="post-platforms">
         {POST_PLATFORMS.map(item => (
           <button
