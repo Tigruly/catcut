@@ -288,7 +288,20 @@ pub fn publish_disconnect(app: tauri::AppHandle) -> Result<(), String> {
 
 /// Загружает готовый MP4 на YouTube и возвращает ссылку.
 #[tauri::command]
-pub fn publish_upload(
+pub async fn publish_upload(
+    app: tauri::AppHandle,
+    path: String,
+    title: String,
+    description: String,
+    tags: Vec<String>,
+    privacy: String,
+) -> Result<UploadResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        upload_youtube(app, path, title, description, tags, privacy)
+    }).await.map_err(|_| "Ошибка загрузки YouTube")?
+}
+
+fn upload_youtube(
     app: tauri::AppHandle,
     path: String,
     title: String,

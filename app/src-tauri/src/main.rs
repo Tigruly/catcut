@@ -22,6 +22,7 @@ mod projects;
 mod publish;
 mod resources;
 mod selftest;
+mod social;
 mod speech;
 mod subs;
 mod ytdlp;
@@ -245,6 +246,7 @@ fn run_app() -> Result<(), String> {
         .invoke_handler(tauri::generate_handler![
             discovery::discover_videos,
             discovery::library_videos,
+            social::social_upload,
             ai::ai_models,
             ai::ai_complete,
             commands::pick_source,

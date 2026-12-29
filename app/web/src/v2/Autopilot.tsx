@@ -1,3 +1,4 @@
+import {Delivery} from './Delivery';
 import { readBatch, saveBatch, processBatch } from '@/lib/batch';
 import { fmtClock } from '@/lib/format';
 import { useRef, useState } from 'react';
@@ -270,6 +271,7 @@ export function Autopilot() {
             Нарезать очередь
           </button>
         )}
+        <Delivery files={batch.renders}/>
         {batch.renders.length > 0 && (
           <details>
             <summary>Готовые клипы · {batch.renders.length}</summary>

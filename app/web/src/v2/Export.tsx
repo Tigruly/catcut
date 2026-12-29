@@ -1,3 +1,4 @@
+import {Delivery} from './Delivery';
 import { AiPost } from './AiPost';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -605,6 +606,10 @@ export function ExportInspector() {
             onOpenAll={() => setShowPosts(true)}
           />
         ) : null}
+        {done && <Delivery files={list.flatMap(moment=>{
+          const file=fileFor(moment.id);
+          return file?[{path:file.path,moment}]:[];
+        })}/>}
         {postM ? <PublishPanel moment={postM} file={fileFor(postM.id)} /> : null}
         <div className="sec" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           <div className="sec-h">
@@ -1093,8 +1098,7 @@ export function PublishPanel({
         <>
           {moment && <>
           <div className="sec-sub" style={{ marginBottom: 7 }}>
-            Ролик уйдёт на YouTube с уже готовым описанием и хэштегами. Для TikTok и Reels
-            авто-загрузка недоступна без одобрения площадки — используйте «Скопировать пост».
+            Здесь можно отправить один клип. Для нескольких роликов и других площадок откройте очередь публикаций.
           </div>
           <div className="row" style={{ display: 'flex', gap: 6 }}>
             <select
