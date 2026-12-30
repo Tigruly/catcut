@@ -12,13 +12,45 @@ export const ad =
 const greeting =
   /^(?:всем привет|привет, друзья|здравствуйте|добро пожаловать|welcome back|hi everyone)/iu;
 const filler = new Set(
-  'когда здесь сейчас чтобы потому потом вообще который которая которые можно нужно просто этот этого тогда только будет другой очень почему через всегда должны конечно значит после ничего взять делать никогда такой такой такая поэтому например итоге самое будто самом больше именно первый сначала there right going their would about these which could think really something because should'.split(
+  'когда здесь сейчас чтобы потому потом вообще который которая которые можно нужно просто этот этого тогда только будет другой очень почему через всегда должны конечно значит после ничего взять делать никогда такой такая такую хотели может долго снова бывают вместе пошли решили утром второй первую третий спустя всего поэтому например итоге самое будто самом больше именно первый сначала there right going their would about these which could think really something because should'.split(
     ' '
   )
 );
 
 function keywords(text: string) {
   return (text.toLowerCase().match(/[\p{L}]{5,}/gu) ?? []).filter(w => !filler.has(w));
+}
+
+// Group common adjective + noun pairs, without joining across punctuation.
+function topicWords(text: string) {
+  const counts = new Map<string, number>();
+  const verb = /(?:[аяие]ли|лись|лась|лось|[ияа]ть|ется|ются|[ая]ет|[ая]ют|ала|ила|ало)$/u;
+  const adjective = /(?:ное|ная|ные|ный|ское|ская|ский|ские|овое|овая|овый|евые|евый|евое|евая)$/u;
+  for (const phrase of text.toLowerCase().split(/[^\p{L}\s]+/u)) {
+    const words = phrase.trim().split(/\s+/);
+    for (let i = 0; i < words.length; i++) {
+      let word = words[i];
+      if (word.length < 5 || filler.has(word) || verb.test(word)) continue;
+      const next = words[i + 1];
+      let weight = 1;
+      if (
+        adjective.test(word) &&
+        next?.length >= 4 &&
+        !filler.has(next) &&
+        !verb.test(next) &&
+        word.length + next.length <= 30
+      ) {
+        word += next;
+        weight = 2;
+        i++;
+      }
+      counts.set(word, (counts.get(word) ?? 0) + weight);
+    }
+  }
+  return [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([w]) => '#' + w.slice(0, 30));
 }
 
 export function localPost(text: string) {
@@ -28,12 +60,7 @@ export function localPost(text: string) {
   const first = sentences[0];
   const last = sentences.slice(1).find(s => payoff.test(s)) ?? sentences[1];
   const summary = last && last !== first ? first + '\n' + last : first;
-  const counts = new Map<string, number>();
-  for (const word of keywords(plain)) counts.set(word, (counts.get(word) ?? 0) + 1);
-  const tags = [...counts]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 4)
-    .map(([w]) => '#' + w.slice(0, 30));
+  const tags = topicWords(plain);
   return {
     description:
       summary.length > 270 ? summary.slice(0, 267).replace(/\s+\S*$/, '') + '…' : summary,

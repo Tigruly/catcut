@@ -97,3 +97,9 @@ it('matches titles to topics without a language model', () => {
   }));
   expect(localCandidates(list, 'сияние').videos.map(r => r.index)).toEqual([0]);
 });
+it('groups topic phrases and skips common verbs', () => {
+  const draft = localPost('Как мы сняли северное сияние в Исландии? В первую ночь было холодно.');
+  expect(draft.hashtags).toContain('#северноесияние');
+  expect(draft.hashtags).not.toContain('#сняли');
+  expect(draft.hashtags).not.toContain('#северное');
+});
