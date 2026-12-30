@@ -2333,7 +2333,7 @@ export function V2App() {
                 <div className="panel" style={{ display: 'flex', overflowY: 'auto' }}>
                   <div className="sec">
                     <div className="sec-h">
-                      <div className="sec-t">PNG-баннер</div>
+                      <div className="sec-t">Баннер на всех клипах</div>
                       <span
                         className={cn('sw', s.banner?.enabled && 'on')}
                         style={{ cursor: 'pointer' }}
@@ -2373,9 +2373,28 @@ export function V2App() {
                     <div className="sec-h">
                       <div className="sec-t">Положение и размер</div>
                       <span className="sec-note">
-                        X {Math.round(s.banner?.x ?? 50)}% · Y {Math.round(s.banner?.y ?? 86)}%
+                        X {Math.round(s.banner?.x ?? 50)}% · Y {Math.round(s.banner?.y ?? 18)}%
                       </span>
                     </div>
+                    <div className="chips">
+                      {[
+                        {label:'Сверху',x:50,y:18,scale:40},
+                        {label:'Слева',x:24,y:18,scale:30},
+                        {label:'Над титрами',x:46,y:Math.max(14,Math.min(57,s.subs.y-12)),scale:44},
+                      ].map(({label,...pos}) => (
+                        <button key={label} disabled={!s.banner}
+                          className={cn('chip',s.banner?.enabled && s.banner.x === pos.x &&
+                            s.banner.y === pos.y && bannerScale === pos.scale && 'on')}
+                          onClick={() => s.patchBanner({...pos,enabled:true})}>{label}</button>
+                      ))}
+                    </div>
+                    {s.banner?.enabled && <div className="sec-sub" style={{marginTop:10}}>
+                      {s.subs.enabled && Math.abs(s.banner.y-s.subs.y)<9
+                        ? 'Баннер близко к субтитрам. Проверьте, что текст читается.'
+                        : s.format==='9:16' && (s.banner.y<10 || s.banner.y>66 || s.banner.x+bannerScale/2>87)
+                          ? 'Кнопки площадки могут закрыть баннер. Сдвиньте его ближе к центру.'
+                          : 'Проверьте, что логотип не перекрывает лицо и важные детали.'}
+                    </div>}
                     <div className="range" style={{ marginTop: 4 }}>
                       <div className="range-top">
                         <span>Ширина на кадре</span>
@@ -2395,7 +2414,7 @@ export function V2App() {
                   <div className="insp-foot">
                     <div className="foot-note">
                       <Shield size={13} />
-                      Баннер бесплатный, без лимита вставок.
+                      Для оплаченной интеграции укажите рекламу при публикации на площадке.
                     </div>
                     <button className="btn btn-wide" onClick={() => setTab('comp')}>
                       Готово

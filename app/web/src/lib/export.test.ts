@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  bannerOptions,
   clipFileName,
   clockFile,
   stemOf,
@@ -67,6 +68,23 @@ describe('lib/export.ts — pure functions', () => {
       expect(core.speechRatio).toBe(0.74);
       expect(core.basis).toBe('audio');
       expect(core.hook).toBe('Custom hook text');
+    });
+
+    it('preserves the reviewed description and tags in the export passport', () => {
+      const post = { description: 'За северным сиянием', hashtags: ['#Исландия'] };
+      expect(toCoreMoment({ ...baseMoment, ...post })).toMatchObject(post);
+    });
+
+    it('keeps banner position and allows a clean export', () => {
+      const banner = { path: 'logo.png', enabled: true, x: 24, y: 18, scale: 30 };
+      expect(bannerOptions(banner)).toEqual({
+        banner: 'logo.png',
+        bannerX: 24,
+        bannerY: 18,
+        bannerScale: 30,
+      });
+      expect(bannerOptions({ ...banner, enabled: false }).banner).toBeNull();
+      expect(bannerOptions(null).banner).toBeNull();
     });
 
     it('clamps duration to minimum 0.2', () => {

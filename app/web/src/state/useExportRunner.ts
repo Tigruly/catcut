@@ -8,7 +8,7 @@ import {
 
 import { DEMO } from '@/lib/demo';
 import { clipKeys } from '@/lib/cropKeys';
-import { clipFileName, stemOf, toCoreMoment } from '@/lib/export';
+import { bannerOptions, clipFileName, stemOf, toCoreMoment } from '@/lib/export';
 import { awaitJobDone } from '@/lib/jobs';
 import type { AppSettings } from '@/lib/settings';
 import { cuesToSrt } from '@/lib/subtitles';
@@ -209,10 +209,7 @@ export function useExportRunner({
           : null,
       secondRandomOffset: Boolean(secondRandomRef.current),
       composition: compositionRef.current,
-      banner: bannerRef.current?.enabled ? bannerRef.current.path : null,
-      bannerX: bannerRef.current?.x ?? 50,
-      bannerY: bannerRef.current?.y ?? 86,
-      bannerScale: bannerRef.current?.scale ?? 40,
+      ...bannerOptions(bannerRef.current),
       outputDir: outputDirRef.current || null,
       subs: {
         enabled: subsEnabled,

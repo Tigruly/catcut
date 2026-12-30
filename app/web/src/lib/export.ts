@@ -1,4 +1,4 @@
-import type { Cue, Moment } from '@/types';
+import type { BannerState, Cue, Moment } from '@/types';
 
 /** Как в export.rs: `{stem}_{NN}_{HH-MM-SS}.mp4`. */
 export function clipFileName(stem: string, index: number, start: number): string {
@@ -18,6 +18,15 @@ export function stemOf(path: string): string {
   return base.replace(/\.[^.]+$/, '');
 }
 
+export function bannerOptions(banner?: BannerState | null) {
+  return {
+    banner: banner?.enabled ? banner.path : null,
+    bannerX: banner?.x ?? 50,
+    bannerY: banner?.y ?? 18,
+    bannerScale: banner?.scale ?? 40,
+  };
+}
+
 /** Moment для ядра: только поля, которые есть в analyze::Moment (включая заголовок-хук). */
 export function toCoreMoment(moment: Moment) {
   return {
@@ -29,6 +38,9 @@ export function toCoreMoment(moment: Moment) {
     loudness: Number.isFinite(moment.loudness) ? (moment.loudness as number) : 0,
     speechRatio: moment.speechRatio || 0,
     basis: moment.basis || 'audio',
+    description: moment.description?.trim() || null,
+    hashtags: moment.hashtags ?? [],
+    reason: moment.reason,
     hook: moment.hook?.trim() ? moment.hook.trim() : null,
   };
 }

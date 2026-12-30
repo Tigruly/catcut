@@ -372,7 +372,8 @@ export function useMediaLibraries(setNotice: (msg: string | null) => void) {
       setBanner(prev => ({
         path,
         x: prev ? prev.x : 50,
-        y: prev ? prev.y : 86,
+        y: prev ? prev.y : 18,
+        scale: prev?.scale ?? 40,
         enabled: true,
       }));
     } catch (error) {

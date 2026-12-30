@@ -3,7 +3,7 @@ import { awaitJobDone } from './jobs';
 import { findHighlights } from './highlights';
 import type { AI } from './ai';
 import type { Candidate } from './discovery';
-import { stemOf, toCoreMoment } from './export';
+import { bannerOptions, stemOf, toCoreMoment } from './export';
 import type { SessionValue } from '@/state/sessionTypes';
 import type { Cue, Moment } from '@/types';
 
@@ -82,12 +82,8 @@ export async function processBatch(
       project,
       format: s.format,
       composition: 'clean',
-      moments: moments.map(m => ({
-        ...toCoreMoment(m),
-        description: m.description,
-        hashtags: m.hashtags,
-        reason: m.reason,
-      })),
+      moments: moments.map(toCoreMoment),
+      ...bannerOptions(s.banner),
       outputDir: s.outputDir ? s.outputDir.replace(/[\\/]+$/, '') + '/' + project : null,
       subs: {
         enabled: s.subs.enabled,

@@ -169,7 +169,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             error: null,
           }));
         } else if (job.phase === 'export') {
-          exportRunner.setExportState(prev => ({
+          exportRunner.setExportState(prev => prev.status !== 'running' ? prev : ({
             ...prev,
             status: 'running',
             percent,
@@ -179,7 +179,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             clipIndex: job.clipIndex ?? prev.clipIndex,
           }));
         } else if (job.phase === 'transcribe') {
-          subsSession.setTranscript(prev => ({
+          subsSession.setTranscript(prev => prev.status !== 'running' ? prev : ({
             ...prev,
             status: 'running',
             percent,

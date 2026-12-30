@@ -265,6 +265,23 @@ export function Autopilot() {
             паузу.
           </label>
         )}
+        <div className="cc-row">
+          <button className="chip" disabled={disabled} onClick={() => void s.pickBanner()}>
+            {s.banner ? 'Заменить баннер' : '+ Баннер PNG'}
+          </button>
+          {s.banner && (
+            <label className="sec-sub">
+              <input
+                type="checkbox"
+                style={{ width: 'auto' }}
+                disabled={disabled}
+                checked={s.banner.enabled}
+                onChange={e => s.patchBanner({ enabled: e.target.checked })}
+              />{' '}
+              На все клипы · {basename(s.banner.path)}
+            </label>
+          )}
+        </div>
         <div className="cc-steps">
           <span>
             <b>01</b> Речь · {candidates.filter(c => c.path).length}/2
@@ -282,6 +299,9 @@ export function Autopilot() {
             : ''}
           {monitor ? (paused ? 'Мониторинг на паузе. ' : 'Мониторинг включён. ') : ''}
           Экспорт с обычным кадрированием.{' '}
+          {s.banner?.enabled && (
+            <strong>На всех клипах будет баннер «{basename(s.banner.path)}». </strong>
+          )}
           {ai.provider === 'gigachat' ? 'Текст будет отправлен в GigaChat.' : ''}
         </div>
         {message && (
