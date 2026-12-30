@@ -1,4 +1,4 @@
-import { complete, type AI } from './ai';
+import { assisted, type AI } from './ai';
 import { invoke } from './tauri';
 export type Video = {
   id: string;
@@ -48,6 +48,36 @@ export function evaluate(batch: Video[], reply: Record<string, unknown>, minimum
   return result.sort((a, b) => b.score - a.score);
 }
 
+export function localCandidates(batch: Video[], topic: string) {
+  const terms = topic.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  return {
+    videos: batch.flatMap(({ title, description, duration }, index) => {
+      if (/music video|official video|трейлер|официальный клип|промокод|#shorts/iu.test(title))
+        return [];
+      const text = (title + ' ' + description).toLowerCase();
+      const matches = terms.filter(t => text.includes(t.length > 5 ? t.slice(0, -1) : t));
+      const story =
+        /интервью|подкаст|истори[яи]|как |почему|эксперимент|разбор|подкаст|interview|podcast|how |why /iu.test(
+          title
+        );
+      if (!matches.length && (!story || terms.length)) return [];
+      return [
+        {
+          index,
+          score:
+            75 +
+            Math.min(matches.length, 3) * 3 +
+            (story ? 8 : 0) +
+            (seconds(duration) > 300 ? 4 : 0),
+          reason: matches.length
+            ? 'Совпадение по теме · ' + matches.join(', ')
+            : 'Разговорный формат',
+        },
+      ];
+    }),
+  };
+}
+
 export async function discover(
   ai: AI,
   region: string,
@@ -84,19 +114,24 @@ export async function discover(
       if (stop()) return [];
       progress(label + ' · ' + Math.min(i + 8, videos.length) + ' / ' + videos.length);
       const batch = videos.slice(i, i + 8);
-      const reply = await complete(
+      const reply = await assisted(
         ai,
-        'Оцени потенциал нарезки на самостоятельные короткие истории по названиям и описаниям. Учитывай интересы автора. Избегай рекламы и музыки. Верни {"videos":[{"index":0,"score":84,"reason":"почему резать"}]} с оценкой 0–100 для каждого номера.',
-        {
-          topic,
-          videos: batch.map(({ title, channel, description, duration }, index) => ({
-            index,
-            title,
-            channel,
-            description,
-            duration,
-          })),
-        }
+        ask =>
+          ask(
+            'Оцени потенциал нарезки на самостоятельные короткие истории по названиям и описаниям. Учитывай интересы автора. Избегай рекламы и музыки. Верни {"videos":[{"index":0,"score":84,"reason":"почему резать"}]} с оценкой 0–100 для каждого номера.',
+            {
+              topic,
+              videos: batch.map(({ title, channel, description, duration }, index) => ({
+                index,
+                title,
+                channel,
+                description,
+                duration,
+              })),
+            }
+          ),
+        () => localCandidates(batch, topic),
+        stop
       );
       if (stop()) return [];
       const picks = evaluate(batch, reply, 75);

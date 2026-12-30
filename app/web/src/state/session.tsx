@@ -9,6 +9,8 @@ import {
   topToCount,
 } from '@/lib/analysis';
 import { DEMO, DEMO_PRESETS, DEMO_SOURCE, demoAnalysis } from '@/lib/demo';
+import { currentAI } from '@/lib/ai';
+import { findHighlights } from '@/lib/highlights';
 import { stemOf } from '@/lib/export';
 import { awaitJobDone, onJob } from '@/lib/jobs';
 import {
@@ -23,6 +25,7 @@ import type {
   Analysis,
   AnalysisState,
   ClipLook,
+  Cue,
   CropState,
   JobSnapshot,
   LengthPreset,
@@ -332,8 +335,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (stale()) return;
         if (job.error) throw new Error(job.error);
         if (!job.analysis) throw new Error('анализ завершился без результата');
-        applyResult(job.analysis, countRef.current);
-        if (!subsSession.transcriptRef.current.srtPath) {
+        let result = job.analysis;
+        let srt = opts?.source ? null : subsSession.transcriptRef.current.srtPath;
+        if (!srt) {
           const cached = await invoke<{
             srtPath: string;
             lines: string[];
@@ -345,6 +349,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             lang: subsSession.subsLangRef.current,
           }).catch(() => null);
           if (cached?.srtPath && !stale()) {
+            srt = cached.srtPath;
             subsSession.setTranscript({
               status: 'done',
               percent: 100,
@@ -358,10 +363,34 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             });
           }
         }
+        if (stale()) return;
+        const ai = currentAI();
+        const limits = lengthRef.current;
+        let message = job.message || 'Анализ готов';
+        if (ai.provider === 'auto' && (opts?.useSpeech ?? appCfg.useSpeechRef.current) &&
+            srt && !/(^|[\\/])clips-[^-]+-[a-f0-9]+\.srt$/i.test(srt) && result.media.duration >= limits.min) {
+          const cues = subsSession.cuesDirtyRef.current ? subsSession.cuesRef.current :
+            await invoke<Cue[]>('subtitle_cues', { path: srt }).catch(() => null);
+          if (stale()) return;
+          if (cues?.length) {
+            const picks = await findHighlights(ai, cues, limits, 100,
+              text => { if (!stale()) setAnalysis(prev => ({...prev, message: text, percent: 97})); },
+              stale).catch(() => []);
+            if (stale()) return;
+            if (picks.length && ai === currentAI()) {
+              const pool = picks.map((m,i)=>({...m,id:i+1}));
+              result={...result, pool, moments:pool.slice(0,top), found:pool.length, returned:Math.min(top,pool.length),basis:pool[0].basis ?? 'speech'};
+              message = pool[0].basis === 'ИИ' ? 'Готово · локальная модель' : 'Готово · отбор по репликам';
+            } else {
+              message = 'Показаны исходные варианты. Проверьте границы перед экспортом.';
+            }
+          }
+        }
+        applyResult(result, countRef.current);
         setAnalysis({
           status: 'done',
           percent: 100,
-          message: job.message || 'Анализ готов',
+          message,
           phase: 'done',
           error: null,
         });

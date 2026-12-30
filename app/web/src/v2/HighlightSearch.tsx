@@ -53,11 +53,13 @@ export function HighlightSearch({ onDone }: { onDone?: () => void }) {
       <div className="sec-h">
         <div className="sec-t">
           <Sparkles size={14} />
-          Поиск по смыслу
+          {ai.provider === 'auto' ? 'Подбор по речи' : 'Поиск по смыслу'}
         </div>
         <span className="sec-note">{providers[ai.provider]}</span>
       </div>
       <div className="sec-sub">
+        {ai.provider === 'auto' &&
+          'При открытии видео с включённым поиском по речи подбор начнётся автоматически. '}
         {ai.provider === 'gigachat' ? 'Текст будет отправлен в GigaChat. ' : ''}В пачку войдут
         лучшие моменты длиной {s.length.min}–{s.length.max} с. Для каждого подготовим пост.
         Остальные клипы останутся в проекте.
@@ -75,7 +77,7 @@ export function HighlightSearch({ onDone }: { onDone?: () => void }) {
         </button>
       ) : (
         <button className="btn-accent btn-wide" disabled={disabled} onClick={() => void start()}>
-          Подобрать клипы
+          {ai.provider === 'auto' ? 'Подобрать по репликам' : 'Подобрать клипы'}
         </button>
       )}
       {message && (

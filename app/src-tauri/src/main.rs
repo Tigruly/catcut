@@ -248,6 +248,7 @@ fn run_app() -> Result<(), String> {
             discovery::library_videos,
             social::social_upload,
             ai::ai_models,
+            ai::ai_running_model,
             ai::ai_complete,
             commands::pick_source,
             commands::pick_second,

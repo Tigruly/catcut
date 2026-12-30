@@ -572,6 +572,8 @@ function MomentCard({
         <div className="mmeta">
           {basis === 'manual' ? (
             <span className="mtag g">свободный</span>
+          ) : basis === 'ИИ' ? (
+            <span className="mtag g">выбор ИИ</span>
           ) : basis === 'speech' ? (
             <span className="mtag g">речь + хук</span>
           ) : basis === 'audio' ? (

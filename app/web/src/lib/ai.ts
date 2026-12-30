@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { invoke, isTauri } from './tauri';
 export const providers = {
+  auto: 'Авто',
   off: 'Выкл.',
   ollama: 'Ollama',
   lmstudio: 'LM Studio',
@@ -9,7 +10,8 @@ export const providers = {
 export type Provider = keyof typeof providers;
 export type AI = { provider: Provider; model: string };
 const storage = 'catcut.ai.v1';
-const initial: AI = { provider: 'off', model: '' };
+export const automatic: AI = { provider: 'auto', model: 'local' };
+const initial = automatic;
 function read(): AI {
   try {
     const { provider, model } = JSON.parse(localStorage.getItem(storage) ?? '{}');
@@ -54,14 +56,46 @@ export function parseReply(raw: string) {
     'Модель вернула ответ без корректного JSON. Повторите запрос или выберите другую модель.'
   );
 }
-export async function complete(ai: AI, instruction: string, input: unknown) {
+export const currentAI = () => config;
+export type Ask = (instruction: string, input: unknown) => Promise<Record<string, unknown>>;
+
+// Auto checks loaded local models once per operation. Explicit providers never
+// silently switch, and a settings change cancels pending automatic requests.
+export async function assisted<T>(
+  ai: AI,
+  run: (ask: Ask) => Promise<T>,
+  offline: () => T | Promise<T>,
+  stopped = () => false
+): Promise<T> {
+  const check = () => {
+    if (config !== ai || stopped()) throw Error('Поиск остановлен или сменился помощник.');
+  };
+  check();
+  if (ai.provider !== 'auto') return run((q, input) => complete(ai, q, input, check));
+  try {
+    const local = isTauri() ? await invoke<AI>('ai_running_model') : null;
+    check();
+    if (local?.model && (local.provider === 'ollama' || local.provider === 'lmstudio')) {
+      const result = await run((q, input) => complete(local, q, input, check));
+      check();
+      return result;
+    }
+  } catch {
+    // A stopped server or invalid JSON should never prevent local editing.
+    check();
+  }
+  return offline();
+}
+
+async function complete(ai: AI, instruction: string, input: unknown, check: () => void) {
   if (!isTauri() || ai.provider === 'off' || !ai.model)
     throw Error('Выберите модель в настройках CatCut.');
-  if (config !== ai) throw Error('Модель была изменена. Повторите запрос.');
+  check();
   const raw = await invoke<string>('ai_complete', {
     ...ai,
     instruction,
     input: JSON.stringify(input),
   });
+  check();
   return parseReply(raw ?? '');
 }

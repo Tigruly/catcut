@@ -157,3 +157,74 @@ pub async fn ai_complete(
           .ok_or_else(||"Модель не вернула текст".to_string())
     }).await.map_err(|_|"Ошибка запроса к модели")?
 }
+
+// Inspect only already loaded models. A model catalogue can also contain
+// cloud aliases, embedding models and weights that would first need loading.
+fn running_model(provider: Provider, info: &Value) -> Option<String> {
+    info.get("models")?.as_array()?.iter().find_map(|m| {
+        let id = match provider {
+            Provider::Ollama => {
+                if m.get("remote_host").is_some_and(|v| !v.is_null())
+                    || m["size"].as_u64().unwrap_or(0) == 0
+                    || m["details"]["format"] != "gguf"
+                {
+                    return None;
+                }
+                m["model"].as_str().or_else(|| m["name"].as_str())?
+            }
+            Provider::Lmstudio if m["type"] == "llm" => m["loaded_instances"][0]["id"].as_str()?,
+            _ => return None,
+        };
+        let name = id.trim().to_lowercase();
+        if name.is_empty() || name.len() > 256 || ["cloud", "embed", "rerank", "bge-", "nomic-", "whisper"]
+            .iter().any(|p| name.contains(p))
+        {
+            return None;
+        }
+        Some(id.trim().to_string())
+    })
+}
+
+#[tauri::command]
+pub async fn ai_running_model() -> Option<Value> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let agent = client();
+        for (provider, name, url) in [
+            (Provider::Ollama, "ollama", "http://127.0.0.1:11434/api/ps"),
+            (Provider::Lmstudio, "lmstudio", "http://127.0.0.1:1234/api/v1/models"),
+        ] {
+            let Ok(response) = agent.get(url).timeout(Duration::from_millis(650)).call() else {
+                continue;
+            };
+            let Ok(value) = response.into_json::<Value>() else {
+                continue;
+            };
+            if let Some(model) = running_model(provider, &value) {
+                return Some(json!({ "provider": name, "model": model }));
+            }
+        }
+        None
+    }).await.ok().flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn auto_only_uses_loaded_local_models() {
+        let models = json!({"models":[
+            {"model":"chat:cloud","size":20,"details":{"format":"gguf"}},
+            {"model":"hosted","remote_host":"https://example.com","size":2,"details":{"format":"gguf"}},
+            {"model":"text-embedding","size":1,"details":{"format":"gguf"}},
+            {"model":"qwen3:4b","size":1234567,"details":{"format":"gguf"}}
+        ]});
+        assert_eq!(running_model(Provider::Ollama, &models).as_deref(), Some("qwen3:4b"));
+        assert_eq!(running_model(Provider::Gigachat, &models), None);
+        let models = json!({"models":[
+            {"type":"llm","key":"unloaded","loaded_instances":[]},
+            {"type":"embedding","loaded_instances":[{"id":"vectors"}]},
+            {"type":"llm","loaded_instances":[{"id":"local-chat"}]}
+        ]});
+        assert_eq!(running_model(Provider::Lmstudio, &models).as_deref(), Some("local-chat"));
+    }
+}

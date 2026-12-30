@@ -1,4 +1,5 @@
-import { complete, type AI } from './ai';
+import { ad, localHighlights } from './localHighlights';
+import { assisted, type AI } from './ai';
 import { postFrom } from './aiPost';
 import type { Cue, Moment } from '@/types';
 
@@ -47,7 +48,7 @@ export function validateHighlights(
     const duration = b.end - a.start;
     if (!Number.isFinite(duration) || duration < limits.min || duration > limits.max) continue;
     const span = cues.slice(item.first, item.last + 1);
-    if (span.some((c, i) => i > 0 && c.start - span[i - 1].end > 8)) continue;
+    if (span.some((c, i) => ad.test(c.text) || (i > 0 && c.start - span[i - 1].end > 8))) continue;
     const speech = span.reduce((total, c) => total + Math.max(0, c.end - c.start), 0);
     try {
       result.push({
@@ -70,7 +71,14 @@ export function validateHighlights(
 export function rankClips(candidates: Highlight[], count: number) {
   const chosen: Highlight[] = [];
   for (const c of [...candidates].sort((a, b) => b.score - a.score || a.start - b.start)) {
-    if (chosen.every(k => k.end <= c.start || c.end <= k.start)) chosen.push(c);
+    if (
+      chosen.every(
+        k =>
+          (k.end <= c.start || c.end <= k.start) &&
+          (!c.hook || c.hook.toLowerCase() !== k.hook?.toLowerCase())
+      )
+    )
+      chosen.push(c);
     if (chosen.length >= (count || 100)) break;
   }
   return chosen;
@@ -83,28 +91,39 @@ export async function findHighlights(
   progress: (message: string) => void,
   stopped: () => boolean
 ) {
-  const blocks = windowsFor(
-    cues.filter(c => c.text.trim() && c.end > c.start).sort((a, b) => a.start - b.start),
-    limits.max
+  const ordered = cues
+    .filter(c => c.text.trim() && c.start >= 0 && c.end > c.start && Number.isFinite(c.end))
+    .sort((a, b) => a.start - b.start);
+  if (!ordered.length || stopped()) return [];
+  const builtin = () => {
+    progress('Проверяю начало, концовку и повторы…');
+    return localHighlights(ordered, limits, count);
+  };
+  return assisted(
+    ai,
+    async ask => {
+      const blocks = windowsFor(ordered, limits.max);
+      const candidates: Highlight[] = [];
+      const request =
+        'Выбери до 4 лучших самостоятельных историй с интересным началом и законченным выводом. Пропусти рекламу и приветствия. Длительность строго от ' +
+        limits.min +
+        ' до ' +
+        limits.max +
+        ' секунд. Реплики [номер, начало в секундах, конец, текст]. first и last — номера реплик включительно. Оцени от 0 до 100. На языке речи верни {"clips":[{"first":0,"last":12,"title":"хук","score":85,"reason":"чем интересно","description":"пост","hashtags":["тема","тема2"]}]}. Если ничего нет, верни {"clips":[]}.';
+      for (let i = 0; i < blocks.length; i++) {
+        if (stopped()) return [];
+        progress('Анализ реплик · ' + (i + 1) + ' из ' + blocks.length);
+        const block = blocks[i];
+        const raw = await ask(
+          request,
+          block.map((c, id) => [id, +c.start.toFixed(2), +c.end.toFixed(2), c.text.slice(0, 1200)])
+        );
+        if (stopped()) return [];
+        candidates.push(...validateHighlights(raw, block, limits));
+      }
+      return rankClips(candidates, count);
+    },
+    builtin,
+    stopped
   );
-  const candidates: Highlight[] = [];
-  const request =
-    'Выбери до 4 лучших самостоятельных историй с интересным началом и законченным выводом. Пропусти рекламу и приветствия. Длительность строго от ' +
-    limits.min +
-    ' до ' +
-    limits.max +
-    ' секунд. Реплики [номер, начало в секундах, конец, текст]. first и last — номера реплик включительно. Оцени от 0 до 100. На языке речи верни {"clips":[{"first":0,"last":12,"title":"хук","score":85,"reason":"чем интересно","description":"пост","hashtags":["тема","тема2"]}]}. Если ничего нет, верни {"clips":[]}.';
-  for (let i = 0; i < blocks.length; i++) {
-    if (stopped()) return [];
-    progress('Анализ реплик · ' + (i + 1) + ' из ' + blocks.length);
-    const block = blocks[i];
-    const raw = await complete(
-      ai,
-      request,
-      block.map((c, id) => [id, +c.start.toFixed(2), +c.end.toFixed(2), c.text.slice(0, 1200)])
-    );
-    if (stopped()) return [];
-    candidates.push(...validateHighlights(raw, block, limits));
-  }
-  return rankClips(candidates, count);
 }

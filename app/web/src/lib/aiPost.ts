@@ -1,5 +1,6 @@
 import { mergeTag } from './post';
-import { complete, type AI } from './ai';
+import { localPost } from './localHighlights';
+import { assisted, type AI } from './ai';
 import type { Cue, Moment } from '@/types';
 
 export type Draft = { description: string; hashtags: string[] };
@@ -31,11 +32,15 @@ export function clipText(cues: Cue[], clip: Pick<Moment, 'start' | 'end'>) {
     .trim();
 }
 export async function makePost(ai: AI, text: string) {
-  return postFrom(
-    await complete(
-      ai,
-      'Напиши короткий пост по речи из одного клипа на языке спикера. Первая строка должна заинтересовать. Затем одна конкретная мысль, без выдуманных цитат. Верни {"description":"текст без тегов","hashtags":["тема"]} с 3–5 тематическими тегами.',
-      text
-    )
+  return assisted(
+    ai,
+    async ask =>
+      postFrom(
+        await ask(
+          'Напиши короткий пост по речи из одного клипа на языке спикера. Первая строка должна заинтересовать. Затем одна конкретная мысль, без выдуманных цитат. Верни {"description":"текст без тегов","hashtags":["тема"]} с 3–5 тематическими тегами.',
+          text
+        )
+      ),
+    () => localPost(text)
   );
 }

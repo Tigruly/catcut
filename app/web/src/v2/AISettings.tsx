@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
-import { providers, saveAI, useAI, type Provider } from '@/lib/ai';
+import { automatic, providers, saveAI, useAI, type Provider } from '@/lib/ai';
 import { invoke, isTauri } from '@/lib/tauri';
 
 export function AISettings() {
@@ -49,14 +49,24 @@ export function AISettings() {
               setState('');
               setModels([]);
               setKey('');
-              saveAI({ provider: p, model: p === 'gigachat' ? 'GigaChat' : '' });
+              saveAI(
+                p === 'auto'
+                  ? automatic
+                  : { provider: p, model: p === 'gigachat' ? 'GigaChat' : '' }
+              );
             }}
           >
             {providers[p]}
           </button>
         ))}
       </div>
-      {ai.provider === 'off' ? (
+      {ai.provider === 'auto' ? (
+        <div className="sec-sub">
+          Откройте видео. CatCut сам распознает речь и подготовит клипы с описаниями и тегами. Если
+          в Ollama или LM Studio уже загружена локальная модель, она поможет с отбором. Без неё
+          CatCut оценит фразы, паузы и концовки на этом устройстве. Ключи не нужны.
+        </div>
+      ) : ai.provider === 'off' ? (
         <div className="sec-sub">Базовый поиск моментов и субтитры работают без ИИ-помощника.</div>
       ) : (
         <>
