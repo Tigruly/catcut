@@ -20,7 +20,7 @@ cd ../..
 
 ## macOS
 
-Перед сборкой положите в `app/src-tauri/resources/` исполняемые файлы `ffmpeg`, `ffprobe`, `vision_scan`, `yt-dlp`, `whisper/whisper-cli` и модель `models/ggml-small-q5_1.bin`. Эти файлы не входят в Git. Можно использовать ресурсы из проверенной сборки CatCut 1.1.0, из папки `Contents/Resources` приложения. Сохраните права на исполнение.
+Перед сборкой положите в `app/src-tauri/resources/` исполняемые файлы `ffmpeg`, `ffprobe`, `vision_scan`, `yt-dlp`, `whisper/whisper-cli` и модель `models/ggml-small-q5_1.bin`. Эти файлы не входят в Git. Можно использовать ресурсы из проверенной сборки CatCut 1.1.1, из папки `Contents/Resources` приложения. Сохраните права на исполнение.
 
 При сборке Universal обе архитектуры должны быть у каждого инструмента. Параметр Tauri для Universal сам собирает исполняемый файл CatCut, но копирует утилиты как есть.
 
@@ -42,7 +42,7 @@ cd ../..
 APP=app/src-tauri/target/universal-apple-darwin/release/bundle/macos/CatCut.app
 codesign --verify --deep --strict "$APP"
 "$APP/Contents/MacOS/catcut" --selftest "$VIDEO" --subs --lang auto --outdir "$OUT"
-ditto -c -k --keepParent "$APP" "$OUT/CatCut-1.1.0-macos-universal.zip"
+ditto -c -k --keepParent "$APP" "$OUT/CatCut-1.1.1-macos-universal.zip"
 ```
 
 Задайте `VIDEO` и `OUT` как абсолютные пути к файлу и каталогу. Проверьте DMG через `hdiutil verify`, ZIP через `unzip -tq`. По умолчанию подпись ad hoc, без нотариального заверения Apple.

@@ -1,12 +1,12 @@
 ![CatCut — из длинного видео в короткие клипы для Shorts, Reels и TikTok](docs/screens/1.1/cover.jpg)
 
 <p align="center">
-  <strong>Скачать CatCut 1.1.0</strong><br>
-  <a href="https://github.com/Tigruly/catcut/releases/download/v1.1.0/CatCut-1.1.0-macos-universal.dmg"><strong>macOS · Apple Silicon и Intel</strong></a>
+  <strong>Скачать CatCut 1.1.1</strong><br>
+  <a href="https://github.com/Tigruly/catcut/releases/download/v1.1.1/CatCut-1.1.1-macos-universal.dmg"><strong>macOS · Apple Silicon и Intel</strong></a>
   &nbsp; · &nbsp;
-  <a href="https://github.com/Tigruly/catcut/releases/download/v1.1.0/CatCut_1.1.0_x64-setup.exe"><strong>Windows · x64</strong></a>
+  <a href="https://github.com/Tigruly/catcut/releases/download/v1.1.1/CatCut_1.1.1_x64-setup.exe"><strong>Windows · x64</strong></a>
   &nbsp; · &nbsp;
-  <a href="https://github.com/Tigruly/catcut/releases/tag/v1.1.0">Все файлы и изменения</a>
+  <a href="https://github.com/Tigruly/catcut/releases/tag/v1.1.1">Все файлы и изменения</a>
 </p>
 
 Откройте запись подкаста, стрима или интервью. **CatCut** расшифрует речь, предложит отрывки с таймкодами и подготовит подпись к каждому. Вы решаете, что оставить, где закончить фразу и как будет выглядеть вертикальный кадр.
@@ -39,7 +39,7 @@
 
 ![Предпросмотр клипа с небольшим баннером CatCut, субтитрами и текстом поста](docs/screens/1.1/export.jpg)
 
-<sub>На снимках показан интерфейс версии 1.1.0 с демопроектом «Исландия». Кадры созданы специально для примера. Оценки помогают сортировать фрагменты и не предсказывают просмотры.</sub>
+<sub>На снимках показан интерфейс версии 1.1.1 с демопроектом «Исландия». Кадры созданы специально для примера. Оценки помогают сортировать фрагменты и не предсказывают просмотры.</sub>
 
 ## Как работает подбор
 
@@ -53,8 +53,8 @@
 
 ## Установка и помощь
 
-- **macOS 13 и новее** · Откройте DMG и перетащите CatCut в «Программы». Сборка подписана локально без нотариального заверения Apple. Доступен и [ZIP-архив](https://github.com/Tigruly/catcut/releases/download/v1.1.0/CatCut-1.1.0-macos-universal.zip).
-- **Windows 10 и 11, x64** · Запустите установщик EXE. Контрольные суммы обеих сборок есть [в релизе](https://github.com/Tigruly/catcut/releases/tag/v1.1.0).
+- **macOS 13 и новее** · Откройте DMG и перетащите CatCut в «Программы». Сборка подписана локально без нотариального заверения Apple. Доступен и [ZIP-архив](https://github.com/Tigruly/catcut/releases/download/v1.1.1/CatCut-1.1.1-macos-universal.zip).
+- **Windows 10 и 11, x64** · Запустите установщик EXE. Контрольные суммы обеих сборок есть [в релизе](https://github.com/Tigruly/catcut/releases/tag/v1.1.1).
 - **Нужна помощь?** Откройте [обращение на GitHub](https://github.com/Tigruly/catcut/issues) или напишите [@tigruly11](https://t.me/tigruly11). Перед отправкой отчёта удалите личные данные.
 
 [Руководство](docs/GUIDE.md) · [Помощник и автопилот](docs/GUIDE.md#автопилот) · [Публикация](docs/GUIDE.md#публикация) · [Сборка](PUBLISH.md) · [Лицензия MIT](LICENSE)

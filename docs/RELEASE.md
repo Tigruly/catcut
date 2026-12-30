@@ -1,10 +1,14 @@
-# CatCut 1.1.0
+# CatCut 1.1.1
 
 Откройте видео, выберите удачные фрагменты и сохраните их с субтитрами и текстами постов. Для первого монтажа достаточно установить CatCut и перетащить в него запись.
 
-![Камера и ручные поправки в CatCut](https://raw.githubusercontent.com/Tigruly/catcut/v1.1.0/docs/screens/1.1/camera.jpg)
+![Камера и ручные поправки в CatCut](https://raw.githubusercontent.com/Tigruly/catcut/v1.1.1/docs/screens/1.1/camera.jpg)
 
-## Что нового
+## Если у вас уже была сборка 1.1.0
+
+В версии 1.1.1 добавлен режим «Авто» с поиском загруженной локальной модели и отбором по репликам без ключей. Баннер теперь попадает в очередь автопилота. При экспорте сохраняются ваши правки описаний. Подбор тегов учитывает сочетания слов, например `#северноесияние`.
+
+## Что нового по сравнению с 1.0.10
 
 - **Авто** подбирает клипы по репликам. CatCut учитывает вопросы, паузы и выводы, пропускает явную рекламу и отсеивает похожие фрагменты. Для каждого варианта видны границы и причина отбора.
 - **TinyASR** распознаёт речь на компьютере и даёт тайминги слов для караоке. В настройках можно вернуться к Whisper Small.
@@ -20,12 +24,12 @@
 
 | Система | Файл |
 | --- | --- |
-| macOS 13+ · Apple Silicon и Intel | [Установить из DMG](https://github.com/Tigruly/catcut/releases/download/v1.1.0/CatCut-1.1.0-macos-universal.dmg) или [скачать ZIP](https://github.com/Tigruly/catcut/releases/download/v1.1.0/CatCut-1.1.0-macos-universal.zip) |
-| Windows 10/11 · x64 | [Установщик EXE](https://github.com/Tigruly/catcut/releases/download/v1.1.0/CatCut_1.1.0_x64-setup.exe) |
-| Контрольные суммы | [SHA256SUMS.txt](https://github.com/Tigruly/catcut/releases/download/v1.1.0/SHA256SUMS.txt) |
+| macOS 13+ · Apple Silicon и Intel | [Установить из DMG](https://github.com/Tigruly/catcut/releases/download/v1.1.1/CatCut-1.1.1-macos-universal.dmg) или [скачать ZIP](https://github.com/Tigruly/catcut/releases/download/v1.1.1/CatCut-1.1.1-macos-universal.zip) |
+| Windows 10/11 · x64 | [Установщик EXE](https://github.com/Tigruly/catcut/releases/download/v1.1.1/CatCut_1.1.1_x64-setup.exe) |
+| Контрольные суммы | [SHA256SUMS.txt](https://github.com/Tigruly/catcut/releases/download/v1.1.1/SHA256SUMS.txt) |
 
 На Mac перетащите приложение в «Программы». Сборка подписана локально без нотариального заверения Apple. На Windows запустите EXE.
 
 **После обновления** проверьте раздел «Настройки → Помощник монтажа». CatCut сохраняет предыдущий выбор. Чтобы включить автоматический подбор без ключей, выберите «Авто» и включите поиск по речи в «Источнике».
 
-[Руководство со скриншотами](https://github.com/Tigruly/catcut/blob/v1.1.0/docs/GUIDE.md) · [Сообщить об ошибке](https://github.com/Tigruly/catcut/issues)
+[Руководство со скриншотами](https://github.com/Tigruly/catcut/blob/v1.1.1/docs/GUIDE.md) · [Сообщить об ошибке](https://github.com/Tigruly/catcut/issues)
